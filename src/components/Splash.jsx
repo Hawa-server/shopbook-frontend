@@ -5,6 +5,7 @@
 // `.boot-splash` styles in index.html. The pulse stops when the phone asks for reduced motion.
 // It is only a picture: about 3 s on the first opening after installing or updating, about 1 s otherwise (see useSplash).
 
+import Wordmark from './Wordmark.jsx';
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/t.js';
 
@@ -66,7 +67,7 @@ export default function Splash() {
   return (
     <div role="status" aria-busy="true" className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-ground text-ink">
       <img src="/icons/logo-mark.svg" alt="" width="112" height="112" className="size-28 animate-[splash-pulse_1.6s_ease-in-out_infinite]" />
-      <p className="m-0 text-money-lg font-extrabold">{t('app.name')}</p>
+      <Wordmark />
       <span className="sr-only">{t('splash.loading')}</span>
     </div>
   );

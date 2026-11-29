@@ -10,6 +10,7 @@ import en from './src/i18n/en.js';
 import pkg from './package.json' with { type: 'json' };
 
 const APP_NAME = en['app.name'];
+const APP_TAGLINE = en['app.tagline'];
 
 // Fills index.html: the app's name (%APP_NAME%), and in a temporary test build, the "TEST BUILD" bar on the
 // splash that shows before any JavaScript runs (<!--TEST_BUILD_BAR-->; components/TestBuildBanner.jsx after that).
@@ -42,7 +43,7 @@ export default defineConfig(({ command, mode }) => {
         manifest: {
           name: APP_NAME,
           short_name: APP_NAME,
-          description: APP_NAME,
+          description: APP_TAGLINE,
           lang: 'en',
           start_url: '/',
           scope: '/',

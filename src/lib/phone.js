@@ -23,3 +23,25 @@ export function formatPhoneLocal(e164, country) {
 export function whatsAppNumber(e164) {
   return typeof e164 === 'string' ? e164.replace(/^\+/, '') : '';
 }
+
+// A number TYPED on the phone ("024 555 1234", "+233 24 555 1234", "233245551234") in international form
+// ("+233245551234"), for opening WhatsApp or SMS to it, using the country's facts from GET /api/reference.
+// Returns null when it isn't a valid mobile number for that country. (Customers' saved numbers come from the
+// server already in this form; this is only for a number typed in the moment.)
+export function typedToE164(text, country) {
+  if (!country) return null;
+  const raw = String(text ?? '').trim();
+  let digits = raw.replace(/[^\d]/g, '');
+  if (!digits) return null;
+  let national;
+  if (raw.startsWith('+') || digits.startsWith(country.dialCode)) {
+    if (!digits.startsWith(country.dialCode)) return null;
+    national = digits.slice(country.dialCode.length);
+  } else if (country.trunkPrefix && digits.startsWith(country.trunkPrefix)) {
+    national = digits.slice(country.trunkPrefix.length);
+  } else {
+    national = digits;
+  }
+  if (!country.nationalNumberLengths?.includes(national.length)) return null;
+  return `+${country.dialCode}${national}`;
+}

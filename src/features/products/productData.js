@@ -7,7 +7,9 @@ import { getBusinessDb } from '../../db/businessDb.js';
 import { productsWithPending, sizesWithPending } from './catalog.js';
 
 // The whole catalogue: products and sizes (with unsent changes laid on top), stock levels, the business's
-// low-stock threshold, the shop (location) for stock records, and warnings from the server.
+// low-stock threshold, the shop (location) for stock records, and warnings from the server. Also which
+// products and sizes have stock records not sent yet (Epic 2 AC18: "Not sent yet" until they're sent),
+// read from the outbox, which holds exactly the unsent operations.
 // Returns undefined while loading.
 export function useCatalog(businessId) {
   return useLiveQuery(async () => {
@@ -24,6 +26,7 @@ export function useCatalog(businessId) {
       db.stockMovements.count(),
     ]);
     const catalogOps = outbox.filter((op) => op.type === 'product.upsert' || op.type === 'size.upsert');
+    const stockOps = outbox.filter((op) => op.type === 'stock.create' || op.type === 'stockCount.create');
     return {
       products: productsWithPending(products, catalogOps),
       sizes: sizesWithPending(sizes, catalogOps),
@@ -32,6 +35,8 @@ export function useCatalog(businessId) {
       locationId: locations.find((l) => l.type === 'shop')?.id ?? locations[0]?.id ?? null,
       warnings: new Map(warnings.map((w) => [w.id, w])),
       hasStockRows: movements > 0,
+      unsentStockProducts: new Set(stockOps.map((op) => op.payload.productId)),
+      unsentStockLevels: new Set(stockOps.map((op) => `${op.payload.productId}:${op.payload.sizeId ?? ''}`)),
     };
   }, [businessId]);
 }

@@ -20,7 +20,7 @@ const STOPPING_OUTCOMES = new Set(['signIn', 'wiped', 'closing', 'register']);
 // Runs `fn` while holding the business's sync lock. Returns null if another tab holds it.
 async function withSyncLock(businessId, fn, fallbackBusy) {
   if (typeof navigator !== 'undefined' && navigator.locks?.request) {
-    return navigator.locks.request(`kanbuk-sync-${businessId}`, { ifAvailable: true }, (lock) => (lock ? fn() : null));
+    return navigator.locks.request(`shopbook-sync-${businessId}`, { ifAvailable: true }, (lock) => (lock ? fn() : null));
   }
   return fallbackBusy() ? null : fn(); // very old browsers: one-tab protection only
 }

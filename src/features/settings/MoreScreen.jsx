@@ -1,4 +1,5 @@
-// The More screen: My account (FE2), the phone's language, and App and server (FE1).
+// The More screen: My account (FE2), for the owner Team and Phones (FE4), the phone's language, and App and
+// server (FE1).
 // Later tasks add Help, Business settings and the rest here. Details of the FE1 parts:
 // - Language: the phone's language (every language in i18n/languages.js); every word changes at once.
 // - App and server: this app's version and whether the server answers /api/health (the FE1 check that
@@ -19,9 +20,13 @@ const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev
 
 export default function MoreScreen() {
   const { t } = useT();
+  const { openBusiness } = useAuth();
+  const isOwner = openBusiness?.role === 'owner';
   return (
     <Screen title={t('more.title')}>
       <AccountRow />
+      {isOwner && <MoreRow icon="people" label={t('team.title')} to="/more/team" />}
+      {isOwner && <MoreRow icon="lock" label={t('phones.title')} to="/more/phones" />}
       <MoreRow icon="sync" label={t('syncStatus.title')} to="/more/sync" />
       {__SYNC_TEST_SCREEN__ && <MoreRow icon="info" label="Dev: sync test" to="/dev/sync" />}
       <LanguageCard />

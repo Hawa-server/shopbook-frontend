@@ -6,6 +6,8 @@
 // managed on the product page. Warnings (wholesale above retail, below cost, a duplicate name) are shown
 // as the person types and never block saving (AC4, AC18). Everything is checked here first, so mistakes are
 // caught at the stall; the server checks again.
+// FE6 adds the low-stock warning (Epic 2 AC20): warnings on or off, and the product's own level (empty means
+// the business's level).
 
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
@@ -15,6 +17,10 @@ import { useAuth } from '../../auth/AuthProvider.jsx';
 import { loadReference } from '../../api/reference.js';
 import { parseQuantity } from '../../lib/quantity.js';
 import { formatMoneyPlain } from '../../lib/money.js';
+import { formatQuantityNumber } from '../../lib/quantity.js';
+import { readQuantityBox } from '../stock/stockLists.js';
+import { quantityText } from './quantityText.js';
+import Checkbox from '../../components/Checkbox.jsx';
 import { useCatalog, productHasStockRecords } from './productData.js';
 import { NoShopError, addProduct, editProduct } from './productActions.js';
 import {
@@ -26,42 +32,12 @@ import Field from '../../components/Field.jsx';
 import MoneyField, { readMoneyField } from '../../components/MoneyField.jsx';
 import Button from '../../components/Button.jsx';
 import Banner from '../../components/Banner.jsx';
+import ChoiceButtons from '../../components/ChoiceButtons.jsx';
+import FormSection from '../../components/FormSection.jsx';
 
 // The usual unit for each type when the person picks it.
 const DEFAULT_UNIT = { clothing: 'piece', shoes: 'pair', fabric: 'piece', other: 'piece' };
 const MAX_QUANTITY = 100_000; // in the product's unit (AC15)
-
-// A row of big choice buttons (design.md: 48px, the chosen one green, aria-pressed for screen readers).
-function Choice({ label, options, value, onChange, labelOf }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-[0.9375rem] font-semibold">{label}</span>
-      <div role="group" aria-label={label} className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2">
-        {options.map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={value === option}
-            onClick={() => onChange(option)}
-            className={`min-h-tap rounded-input border-[1.5px] px-3 font-bold ${value === option ? 'border-primary bg-primary text-paper' : 'border-input-line bg-paper text-ink'}`}
-          >
-            {labelOf(option)}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// A small heading and card for each part of the form.
-function Section({ title, children }) {
-  return (
-    <section className="flex flex-col gap-4 rounded-summary bg-paper p-4">
-      <h2 className="text-secondary font-bold uppercase tracking-[0.08em] text-muted">{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 // A native picker, styled like the other fields (52px, visible label).
 function Select({ label, value, onChange, options }) {
@@ -109,8 +85,8 @@ export default function ProductFormScreen() {
     if (form || (editing && !existing)) return;
     setForm(
       existing
-        ? { name: existing.name, type: existing.type, unit: existing.unit, unitLabel: existing.unitLabel ?? '', retail: money(existing.retailMinor), wholesale: money(existing.wholesaleMinor), cost: money(existing.costMinor), sizeMode: 'none', rangeCode: '', first: '', last: '', custom: '', opening: {} }
-        : { name: params.get('name') ?? '', type: 'clothing', unit: 'piece', unitLabel: '', retail: '', wholesale: '', cost: '', sizeMode: 'range', rangeCode: '', first: '', last: '', custom: '', opening: {} },
+        ? { name: existing.name, type: existing.type, unit: existing.unit, unitLabel: existing.unitLabel ?? '', retail: money(existing.retailMinor), wholesale: money(existing.wholesaleMinor), cost: money(existing.costMinor), sizeMode: 'none', rangeCode: '', first: '', last: '', custom: '', opening: {}, lowWarnings: existing.lowStockWarnings !== false, lowLevel: existing.lowStockLevelUnits == null ? '' : formatQuantityNumber(existing.lowStockLevelUnits, existing.unitScale ?? 1) }
+        : { name: params.get('name') ?? '', type: 'clothing', unit: 'piece', unitLabel: '', retail: '', wholesale: '', cost: '', sizeMode: 'range', rangeCode: '', first: '', last: '', custom: '', opening: {}, lowWarnings: true, lowLevel: '' },
     );
   }, [existing, editing, form, params]);
 
@@ -154,6 +130,15 @@ export default function ProductFormScreen() {
       wholesaleMinor: prices.wholesale.ok ? prices.wholesale.minor : null,
     };
     if (isOwner) fields.costMinor = prices.cost.ok ? prices.cost.minor : null;
+    // Low-stock warning (AC20): sent when adding only if not the usual (on, the business's level); an edit
+    // sends it only if it changed (changedFields).
+    const level = readQuantityBox(form.lowLevel, scale, { allowZero: true });
+    if (!level.ok) found.lowLevel = level.error;
+    const lowStockLevelUnits = level.ok ? level.units : null;
+    if (editing || !form.lowWarnings || lowStockLevelUnits != null) {
+      fields.lowStockWarnings = form.lowWarnings;
+      fields.lowStockLevelUnits = form.lowWarnings ? lowStockLevelUnits : (existing?.lowStockLevelUnits ?? null);
+    }
     const checks = checkProductForm({ ...fields, sizes: sizeLabels }, { isOwner, isNew: !editing, minorUnits });
     Object.assign(found, Object.fromEntries(Object.entries(checks).filter(([k]) => !found[k])));
     if (!editing && form.sizeMode === 'custom' && sizeLabels.length === 0 && form.type !== 'fabric') found.sizes = 'product.error.noSizes';
@@ -177,7 +162,7 @@ export default function ProductFormScreen() {
     setBusy(true);
     try {
       if (editing) {
-        const before = { ...existing, unitLabel: existing.unitLabel ?? undefined };
+        const before = { ...existing, unitLabel: existing.unitLabel ?? undefined, lowStockWarnings: existing.lowStockWarnings !== false, lowStockLevelUnits: existing.lowStockLevelUnits ?? null };
         await editProduct(openBusiness.id, existing, changedFields(before, fields));
         navigate(`/stock/${existing.id}`, { replace: true });
       } else {
@@ -207,8 +192,8 @@ export default function ProductFormScreen() {
         </>
       }
     >
-      <Section title={t('product.section.what')}>
-        <Choice
+      <FormSection title={t('product.section.what')}>
+        <ChoiceButtons
           label={t('product.type')}
           options={PRODUCT_TYPES}
           value={form.type}
@@ -221,14 +206,14 @@ export default function ProductFormScreen() {
             {t('product.warning.PRODUCT_NAME_DUPLICATE')}
           </Banner>
         )}
-        <Choice label={t('product.unit')} options={units} value={form.unit} labelOf={(v) => t(`product.unit.${v}`)} onChange={(unit) => set({ unit })} />
+        <ChoiceButtons label={t('product.unit')} options={units} value={form.unit} labelOf={(v) => t(`product.unit.${v}`)} onChange={(unit) => set({ unit })} />
         {err('unit') && <Banner tone="danger">{err('unit')}</Banner>}
         {form.unit === 'custom' && <Field label={t('product.unitLabel')} value={form.unitLabel} onChange={(e) => set({ unitLabel: e.target.value })} error={err('unitLabel')} maxLength={20} />}
-      </Section>
+      </FormSection>
 
       {!editing && form.type !== 'fabric' && (
-        <Section title={t('product.section.sizes')}>
-          <Choice label={t('product.sizes')} options={['range', 'custom', 'none']} value={form.sizeMode} labelOf={(v) => t(`product.sizeMode.${v}`)} onChange={(sizeMode) => set({ sizeMode })} />
+        <FormSection title={t('product.section.sizes')}>
+          <ChoiceButtons label={t('product.sizes')} options={['range', 'custom', 'none']} value={form.sizeMode} labelOf={(v) => t(`product.sizeMode.${v}`)} onChange={(sizeMode) => set({ sizeMode })} />
           {form.sizeMode === 'range' && (rangesForType.length === 0 ? (
             <p className="text-secondary text-muted">{t('product.noRanges')}</p>
           ) : (
@@ -243,10 +228,10 @@ export default function ProductFormScreen() {
           {form.sizeMode === 'custom' && <Field label={t('product.customSizes')} hint={t('product.customSizesHint')} value={form.custom} onChange={(e) => set({ custom: e.target.value })} error={err('sizes')} />}
           {err('sizes') && form.sizeMode !== 'custom' && <Banner tone="danger">{err('sizes')}</Banner>}
           {sizeLabels.length > 0 && <p className="text-secondary text-muted">{t('product.sizesPreview', { count: sizeLabels.length, sizes: sizeLabels.join(', ') })}</p>}
-        </Section>
+        </FormSection>
       )}
 
-      <Section title={t('product.section.prices')}>
+      <FormSection title={t('product.section.prices')}>
         <MoneyField label={t('product.retail')} currency={currency} value={form.retail} onChange={(retail) => set({ retail })} error={err('retailMinor')} />
         <MoneyField label={t('product.wholesale')} currency={currency} value={form.wholesale} onChange={(wholesale) => set({ wholesale })} error={err('wholesaleMinor')} optional hint={t('product.wholesaleHint')} />
         {isOwner && <MoneyField label={t('product.cost')} currency={currency} value={form.cost} onChange={(cost) => set({ cost })} error={err('costMinor')} optional={editing} hint={t('product.costHint')} />}
@@ -255,10 +240,27 @@ export default function ProductFormScreen() {
             {t(`product.warning.${code}`)}
           </Banner>
         ))}
-      </Section>
+      </FormSection>
+
+      <FormSection title={t('stock.lowWarning.section')}>
+        <Checkbox checked={form.lowWarnings} onChange={(lowWarnings) => set({ lowWarnings })}>
+          {t('stock.lowWarning.on')}
+        </Checkbox>
+        {form.lowWarnings && (
+          <Field
+            label={t('stock.lowWarning.level', { unit: t(`product.unit.${form.unit}`) })}
+            hint={t('stock.lowWarning.hint', { qty: quantityText(catalog.threshold * scale, { unit: form.unit, unitLabel: form.unitLabel, unitScale: scale }, t) })}
+            value={form.lowLevel}
+            onChange={(e) => set({ lowLevel: e.target.value })}
+            error={err('lowLevel')}
+            inputMode="decimal"
+            autoComplete="off"
+          />
+        )}
+      </FormSection>
 
       {!editing && (
-        <Section title={t('product.section.opening')}>
+        <FormSection title={t('product.section.opening')}>
           <p className="text-secondary text-muted">{t('product.openingHint', { unit: t(`product.unit.${form.unit}`) })}</p>
           {(sizeLabels.length ? sizeLabels : ['']).map((label) => (
             <Field
@@ -271,7 +273,7 @@ export default function ProductFormScreen() {
               autoComplete="off"
             />
           ))}
-        </Section>
+        </FormSection>
       )}
     </FormScreen>
   );

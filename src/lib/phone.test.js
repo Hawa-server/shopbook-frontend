@@ -1,6 +1,6 @@
 // Tests for showing E.164 phone numbers in local form, with Ghana's facts from api.md.
 import { describe, expect, it } from 'vitest';
-import { formatPhoneLocal, whatsAppNumber } from './phone.js';
+import { formatPhoneLocal, typedToE164, whatsAppNumber } from './phone.js';
 
 const GH = { code: 'GH', dialCode: '233', trunkPrefix: '0', nationalNumberLengths: [9] };
 
@@ -22,4 +22,18 @@ describe('formatPhoneLocal', () => {
 
 describe('whatsAppNumber', () => {
   it('drops the plus sign', () => expect(whatsAppNumber('+233241234567')).toBe('233241234567'));
+});
+
+describe('typedToE164 (a number typed to send a receipt to)', () => {
+  const ghana = { dialCode: '233', trunkPrefix: '0', nationalNumberLengths: [9] };
+  it('reads local and international forms', () => {
+    expect(typedToE164('024 555 1234', ghana)).toBe('+233245551234');
+    expect(typedToE164('+233 24 555 1234', ghana)).toBe('+233245551234');
+    expect(typedToE164('233245551234', ghana)).toBe('+233245551234');
+  });
+  it('refuses numbers of the wrong length, another country, or nothing', () => {
+    expect(typedToE164('024 555 123', ghana)).toBeNull();
+    expect(typedToE164('+44 7700 900123', ghana)).toBeNull();
+    expect(typedToE164('', ghana)).toBeNull();
+  });
 });

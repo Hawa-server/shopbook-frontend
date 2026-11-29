@@ -74,12 +74,29 @@ export const BUSINESS_SCHEMA_V3 = {
   syncWarnings: 'id',
 };
 
+// Version 4 (FE6): the names of the business's people (api.md `teamMember` pull rows, owner and managers),
+// so stock history can say who recorded what. Keyed by userId. A new table only: no .upgrade(), and the
+// outbox and "Needs attention" are untouched.
+export const BUSINESS_SCHEMA_V4 = {
+  teamMembers: 'userId',
+};
+
+// Version 5 (FE8): the debt records the server sends from BE9 and BE13 (api.md "Pull rows"): debt write-offs
+// and reminders get their own tables (repayments and debts brought forward already had theirs from version
+// 1). New tables only: no .upgrade(); the outbox and "Needs attention" are untouched.
+export const BUSINESS_SCHEMA_V5 = {
+  debtWriteOffs: 'id, customerId',
+  reminders: 'id, customerId',
+};
+
 // Creates (does not open) the Dexie database for one business with every version declared.
 export function createBusinessDb(businessId) {
   const db = new Dexie(businessDbName(businessId));
   db.version(1).stores(BUSINESS_SCHEMA_V1);
   db.version(2).stores(BUSINESS_SCHEMA_V2);
   db.version(3).stores(BUSINESS_SCHEMA_V3);
+  db.version(4).stores(BUSINESS_SCHEMA_V4);
+  db.version(5).stores(BUSINESS_SCHEMA_V5);
   return db;
 }
 

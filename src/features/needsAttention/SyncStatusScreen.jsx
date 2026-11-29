@@ -9,6 +9,8 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useLocation } from 'react-router';
 import { useT } from '../../i18n/t.js';
+import { formatMoney } from '../../lib/money.js';
+import { dateNames } from '../../i18n/dateNames.js';
 import { useAuth } from '../../auth/AuthProvider.jsx';
 import { useSync } from '../../sync/SyncProvider.jsx';
 import { useSyncStatus } from '../../sync/status.js';
@@ -23,7 +25,11 @@ import StatusChip from '../../components/StatusChip.jsx';
 // One refused record: what it was, why, and what to do.
 function AttentionItem({ item, timeZone, onSeen }) {
   const { t } = useT();
-  const what = t(hasText(`op.${item.type}`) ? `op.${item.type}` : 'op.unknown');
+  const { openBusiness } = useAuth();
+  // A refused sale says which one ("Sale K7M-0042, GH₵ 120.00"); everything else by its kind.
+  const what = item.type === 'sale.create' && item.payload?.receiptNumber
+    ? t('op.sale.create.which', { receipt: item.payload.receiptNumber, amount: formatMoney(item.payload.subtotalMinor ?? 0, openBusiness?.currency) })
+    : t(hasText(`op.${item.type}`) ? `op.${item.type}` : 'op.unknown');
   const why = hasText(`errors.code.${item.code}`) ? t(`errors.code.${item.code}`) : t('attention.reasonCode', { code: item.code });
   const todo = item.appProblem ? t('attention.appProblem') : item.code === 'FORBIDDEN' ? t('attention.tellOwner') : t('attention.doAgain');
   return (
@@ -33,7 +39,7 @@ function AttentionItem({ item, timeZone, onSeen }) {
         <StatusChip kind="attention" label={t('attention.notAccepted')} />
       </div>
       <p className="text-secondary text-muted">
-        {formatDay(item.createdAt, timeZone)} · {formatTime(item.createdAt, timeZone)}
+        {formatDay(item.createdAt, timeZone, dateNames(t))} · {formatTime(item.createdAt, timeZone)}
       </p>
       <p className="text-body">{why}</p>
       <p className="text-body font-semibold">{todo}</p>
@@ -64,7 +70,7 @@ export default function SyncStatusScreen() {
   );
   const markSeen = (opId) => getBusinessDb(businessId).needsAttention.update(opId, { seenAt: new Date().toISOString() });
 
-  const lastSync = lastSyncAt ? t('syncStatus.lastSync', { time: `${formatDay(lastSyncAt, timeZone)} ${formatTime(lastSyncAt, timeZone)}` }) : t('syncStatus.neverSynced');
+  const lastSync = lastSyncAt ? t('syncStatus.lastSync', { time: `${formatDay(lastSyncAt, timeZone, dateNames(t))} ${formatTime(lastSyncAt, timeZone)}` }) : t('syncStatus.neverSynced');
   return (
     <Screen title={t('syncStatus.title')} subtitle={openBusiness?.name} back>
       {location.state?.registered && <Banner tone="success">{t('register.done')}</Banner>}

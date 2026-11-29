@@ -16,12 +16,30 @@ import BottomTabs from './components/BottomTabs.jsx';
 import UpdatePrompt from './components/UpdatePrompt.jsx';
 import Splash, { useSplash } from './components/Splash.jsx';
 import SellScreen from './features/sell/SellScreen.jsx';
+import ReviewSaleScreen from './features/sell/ReviewSaleScreen.jsx';
+import SaleSavedScreen from './features/sell/SaleSavedScreen.jsx';
+import SalesListScreen from './features/sell/SalesListScreen.jsx';
+import SaleDetailsScreen from './features/sell/SaleDetailsScreen.jsx';
+import { SellCartProvider } from './features/sell/SellCart.jsx';
 import CustomersScreen from './features/customers/CustomersScreen.jsx';
+import CustomerScreen from './features/customers/CustomerScreen.jsx';
+import CustomerFormScreen from './features/customers/CustomerFormScreen.jsx';
+import RepaymentScreen from './features/customers/RepaymentScreen.jsx';
+import RepaymentSavedScreen from './features/customers/RepaymentSavedScreen.jsx';
 import ProductListScreen from './features/products/ProductListScreen.jsx';
 import ProductScreen from './features/products/ProductScreen.jsx';
 import ProductFormScreen from './features/products/ProductFormScreen.jsx';
 import CostNeededScreen from './features/products/CostNeededScreen.jsx';
 import ProductHistoryScreen from './features/products/ProductHistoryScreen.jsx';
+import StockInScreen from './features/stock/StockInScreen.jsx';
+import TakeOutScreen from './features/stock/TakeOutScreen.jsx';
+import CountScreen from './features/stock/CountScreen.jsx';
+import SizeHistoryScreen from './features/stock/SizeHistoryScreen.jsx';
+import LowStockScreen from './features/stock/LowStockScreen.jsx';
+import CheckShelfScreen from './features/stock/CheckShelfScreen.jsx';
+import TeamScreen from './features/team/TeamScreen.jsx';
+import AddStaffScreen from './features/team/AddStaffScreen.jsx';
+import PhonesScreen from './features/team/PhonesScreen.jsx';
 import TodayScreen from './features/today/TodayScreen.jsx';
 import MoreScreen from './features/settings/MoreScreen.jsx';
 import MyAccountScreen from './features/settings/MyAccountScreen.jsx';
@@ -68,6 +86,25 @@ const STEP_SCREENS = {
   [STEP.PIN]: PinLockScreen,
   [STEP.PIN_LOCKED_OUT]: PinLockScreen,
 };
+
+// Screens only the owner uses (team and phones, Epic 0 AC7–AC11). Anyone else who opens one by its address
+// goes back to More; the server refuses their team and phone requests anyway (403 FORBIDDEN).
+function OwnerOnly({ children }) {
+  const { openBusiness } = useAuth();
+  if (openBusiness?.role !== 'owner') return <Navigate to="/more" replace />;
+  return children;
+}
+
+// Screens only the owner and managers use (changing stock, stock lists and history: Epic 2 AC26). A sales
+// associate who opens one by its address goes back to the Stock tab. The screens never rely on this alone:
+// the server refuses an associate's stock changes too.
+// `to`: where to send anyone else (the Stock tab by default).
+function OwnerOrManager({ children, to = '/stock' }) {
+  const { openBusiness } = useAuth();
+  const role = openBusiness?.role;
+  if (role !== 'owner' && role !== 'manager') return <Navigate to={to} replace />;
+  return children;
+}
 
 export default function App() {
   const { loading, step } = useAuth();
@@ -120,6 +157,8 @@ export default function App() {
   }
 
   return (
+    // The sale being built is shared by Sell and Review (FE7), so it sits around every route.
+    <SellCartProvider>
     <Routes>
       <Route path="/sign-in" element={<SignInScreen />} />
       <Route path="/forgot-password" element={<ForgotPasswordScreen />} />
@@ -129,6 +168,14 @@ export default function App() {
       <Route path="/register-phone" element={<RegisterPhoneScreen />} />
       <Route path="/stock/new" element={<ProductFormScreen key="new" />} />
       <Route path="/stock/:productId/edit" element={<ProductFormScreen key="edit" />} />
+      <Route path="/sell/review" element={<ReviewSaleScreen />} />
+      <Route path="/customers/new" element={<CustomerFormScreen key="new" />} />
+      <Route path="/customers/:customerId/edit" element={<OwnerOrManager to="/customers"><CustomerFormScreen key="edit" /></OwnerOrManager>} />
+      <Route path="/customers/:customerId/repay" element={<RepaymentScreen />} />
+      <Route path="/more/team/add" element={<OwnerOnly><AddStaffScreen /></OwnerOnly>} />
+      <Route path="/stock/:productId/in" element={<OwnerOrManager><StockInScreen /></OwnerOrManager>} />
+      <Route path="/stock/:productId/out" element={<OwnerOrManager><TakeOutScreen /></OwnerOrManager>} />
+      <Route path="/stock/:productId/count" element={<OwnerOrManager><CountScreen /></OwnerOrManager>} />
       {DevSyncScreen && (
         <Route
           path="/dev/sync"
@@ -141,17 +188,28 @@ export default function App() {
       )}
       <Route element={<Shell />}>
         <Route path="/sell" element={<SellScreen />} />
+        <Route path="/sell/saved/:saleId" element={<SaleSavedScreen />} />
+        <Route path="/sell/sales" element={<SalesListScreen />} />
+        <Route path="/sell/sales/:saleId" element={<SaleDetailsScreen />} />
         <Route path="/customers" element={<CustomersScreen />} />
+        <Route path="/customers/:customerId" element={<CustomerScreen />} />
+        <Route path="/customers/:customerId/repayments/:repaymentId" element={<RepaymentSavedScreen />} />
         <Route path="/stock" element={<ProductListScreen />} />
         <Route path="/stock/cost-needed" element={<CostNeededScreen />} />
+        <Route path="/stock/low" element={<OwnerOrManager><LowStockScreen /></OwnerOrManager>} />
+        <Route path="/stock/check-shelf" element={<OwnerOrManager><CheckShelfScreen /></OwnerOrManager>} />
+        <Route path="/stock/:productId/history/:sizeId" element={<OwnerOrManager><SizeHistoryScreen /></OwnerOrManager>} />
         <Route path="/stock/:productId" element={<ProductScreen />} />
         <Route path="/stock/:productId/history" element={<ProductHistoryScreen />} />
         <Route path="/today" element={<TodayScreen />} />
         <Route path="/more" element={<MoreScreen />} />
         <Route path="/more/account" element={<MyAccountScreen />} />
+        <Route path="/more/team" element={<OwnerOnly><TeamScreen /></OwnerOnly>} />
+        <Route path="/more/phones" element={<OwnerOnly><PhonesScreen /></OwnerOnly>} />
         <Route path="/more/sync" element={<SyncStatusScreen />} />
         <Route path="*" element={<Navigate to="/sell" replace />} />
       </Route>
     </Routes>
+    </SellCartProvider>
   );
 }

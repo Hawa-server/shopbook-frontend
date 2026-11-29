@@ -14,6 +14,10 @@ import { STOCK_TABLES, levelKey, recomputeLevels } from './stockLevels.js';
 
 export const PUSH_BATCH = 200;
 
+// Refusals api.md calls an APP bug (the phone sent something it should never send): shown as "App problem:
+// tell the developer" so the person doesn't try to fix it themselves.
+const APP_BUG_CODES = ['OP_ID_CONFLICT', 'ID_TAKEN', 'SALE_TOTALS_MISMATCH', 'PRICE_VERSION_MISMATCH', 'RECEIPT_NUMBER_TAKEN', 'RECEIPT_NUMBER_INVALID', 'PAYMENT_METHOD_UNKNOWN'];
+
 // Keeps the server's warnings for a saved product or size (shown on its page until seen), or clears old ones.
 async function keepWarnings(db, id, entity, warnings) {
   if (warnings?.length) await db.syncWarnings.put({ id, entity, warnings, at: new Date().toISOString() });
@@ -37,6 +41,25 @@ const APPLY_SAVED = {
     await db.products.put(next);
     await keepWarnings(db, productId, 'product', result?.warnings);
   },
+  // customer.upsert → the customer now has these fields at the returned version (a new one owes nothing yet;
+  // the pull brings the server's full row: E.164 phone, limit, balance). The server's warnings (another
+  // customer has this phone number) are kept to show on the customer's page.
+  'customer.upsert': async (db, op, result) => {
+    const { customerId, fields, baseVersion } = op.payload;
+    const current = (await db.customers.get(customerId)) ?? { id: customerId, phone: null, isHidden: false, balanceMinor: 0, creditLimitMinor: null };
+    const { phone, ...rest } = fields;
+    const next = { ...current, ...rest, id: customerId, version: result?.version ?? current.version };
+    if ('phone' in fields) next.typedPhone = phone; // typed text until the pull brings the server's E.164
+    if (baseVersion == null && current.oldestUnpaidAt === undefined) next.oldestUnpaidAt = null;
+    await db.customers.put(next);
+    await keepWarnings(db, customerId, 'customer', result?.warnings);
+  },
+  // repayment.create → the customer's balance as the server now knows it, and the repayment's flags (e.g.
+  // overpaid: "More than was owed: the customer is in credit").
+  'repayment.create': async (db, op, result) => {
+    if (result?.balanceMinor != null) await db.customers.update(op.payload.customerId, { balanceMinor: result.balanceMinor });
+    if (result?.flags) await db.repayments.update(op.payload.repaymentId, { flags: result.flags });
+  },
   // size.upsert → the same for a size.
   'size.upsert': async (db, op, result) => {
     const { sizeId, productId, fields } = op.payload;
@@ -47,7 +70,10 @@ const APPLY_SAVED = {
 };
 
 // Tables a push result may touch (all included in each result's transaction).
-const RESULT_TABLES = ['outbox', 'needsAttention', 'settings', 'products', 'sizes', 'syncWarnings', ...STOCK_TABLES];
+const RESULT_TABLES = ['outbox', 'needsAttention', 'settings', 'products', 'sizes', 'syncWarnings', 'sales', 'customers', 'repayments', ...STOCK_TABLES];
+
+// A sale's stock movements (one per line, id = the line's id), so they follow the sale's own state.
+const saleItemIds = (op) => (op.type === 'sale.create' ? op.payload.items.map((i) => i.itemId) : []);
 
 // Applies one per-operation result in ONE local transaction.
 export async function applyPushResult(db, op, result) {
@@ -57,6 +83,7 @@ export async function applyPushResult(db, op, result) {
     if (result.status === 'saved' || result.status === 'duplicate') {
       await APPLY_SAVED[op.type]?.(db, op, result.result);
       if (op.ref) await db.table(op.ref.table).update(op.ref.id, { syncState: SYNC_STATE.SENT });
+      for (const id of saleItemIds(op)) await db.stockMovements.update(id, { syncState: SYNC_STATE.SENT });
     } else {
       await db.needsAttention.put({
         opId: op.opId,
@@ -67,14 +94,20 @@ export async function applyPushResult(db, op, result) {
         code: result.error?.code ?? 'UNKNOWN',
         message: result.error?.message ?? null,
         fields: result.error?.fields ?? null,
-        appProblem: result.error?.code === 'OP_ID_CONFLICT', // "App problem: tell the developer"
+        appProblem: APP_BUG_CODES.includes(result.error?.code), // "App problem: tell the developer"
         state: SYNC_STATE.NOT_ACCEPTED,
         rejectedAt: new Date().toISOString(),
         seenAt: null,
       });
       if (op.ref) await db.table(op.ref.table).update(op.ref.id, { syncState: SYNC_STATE.NOT_ACCEPTED });
-      // A refused stock record no longer counts: its size's stock is worked out again without it.
-      if (op.type === 'stock.create') await recomputeLevels(db, [levelKey(op.payload.productId, op.payload.sizeId)]);
+      // A refused stock record (movement or count) no longer counts: its size's stock is worked out again without it.
+      if (op.type === 'stock.create' || op.type === 'stockCount.create') await recomputeLevels(db, [levelKey(op.payload.productId, op.payload.sizeId)]);
+      // A refused sale: its stock movements stop counting too, so the stock goes back up (the goods' record is
+      // in "Needs attention" for the person to sort out).
+      if (op.type === 'sale.create') {
+        for (const id of saleItemIds(op)) await db.stockMovements.update(id, { syncState: SYNC_STATE.NOT_ACCEPTED });
+        await recomputeLevels(db, op.payload.items.map((i) => levelKey(i.productId, i.sizeId)));
+      }
     }
     await db.outbox.delete(op.seq);
   });
