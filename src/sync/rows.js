@@ -19,15 +19,29 @@ const STORE = {
   location: (db, data) => db.locations.put(data),
   membership: (db, data) => db.memberships.put(data),
   device: (db, data) => db.devices.put(data),
+  // A person's name (owner and managers only; never a phone number or email). Keyed by userId: a newer row
+  // replaces the old one; `active: false` after removal, and the name still shows on what they recorded.
+  teamMember: (db, data) => db.teamMembers.put(data),
   product: (db, data) => db.products.put(data), // costMinor is only in the owner's rows (api.md, AC20)
   size: (db, data) => db.sizes.put(data),
   stockMovement: (db, data) => db.stockMovements.put(data),
   stockCount: (db, data) => db.stockCounts.put(data),
+  // A sale with its lines and payments inside (associates receive only their own). It never changes, so
+  // the row replaces this phone's own unsent copy (same id) once and that's it.
+  sale: (db, data) => db.sales.put(data),
+  // A customer: the server's balance and limit (the phone never works out a balance).
+  customer: (db, data) => db.customers.put(data),
+  // Debt records (BE9, BE13): permanent, so each row only ever replaces this phone's own unsent copy. Who
+  // receives what is the server's job (associates: only their own repayments, never a reversal).
+  repayment: (db, data) => db.repayments.put(data),
+  debtWriteOff: (db, data) => db.debtWriteOffs.put(data),
+  openingDebt: (db, data) => db.openingDebts.put(data),
+  reminder: (db, data) => db.reminders.put(data),
 };
 
 // The tables any pulled row may write to (the pull transaction must include them all), and the stock levels
 // recalculated in that same transaction.
-export const PULL_TABLES = ['settings', 'locations', 'memberships', 'devices', 'products', 'sizes', 'stockMovements', 'stockCounts', 'stockLevels', 'meta'];
+export const PULL_TABLES = ['settings', 'locations', 'memberships', 'teamMembers', 'devices', 'products', 'sizes', 'stockMovements', 'stockCounts', 'stockLevels', 'sales', 'customers', 'repayments', 'debtWriteOffs', 'openingDebts', 'reminders', 'meta'];
 
 // Throws UnknownRowTypeError if any row in the page has a type this app can't store.
 export function checkRowTypes(rows) {

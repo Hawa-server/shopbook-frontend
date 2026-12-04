@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 import { useT } from '../../i18n/t.js';
+import { dateNames } from '../../i18n/dateNames.js';
 import { useAuth } from '../../auth/AuthProvider.jsx';
 import { businessRequest } from '../../api/business.js';
 import { describeFailure } from '../../auth/formErrors.js';
@@ -69,7 +70,7 @@ export default function ProductHistoryScreen() {
                 {change.entity === 'size' ? t('product.historySize', { size: sizeLabel(change.entityId) ?? change.after?.label ?? '' }) : change.before == null ? t('product.historyAdded') : t('product.historyChanged')}
               </p>
               <p className="text-secondary text-muted">
-                {change.changedBy?.name} · {formatDay(change.changedAt, openBusiness.timezone)} {formatTime(change.changedAt, openBusiness.timezone)}
+                {change.changedBy?.name} · {formatDay(change.changedAt, openBusiness.timezone, dateNames(t))} {formatTime(change.changedAt, openBusiness.timezone)}
               </p>
               {change.conflict && <StatusChip kind="low" label={t('product.historyConflict')} />}
               {fields.map((f) => (

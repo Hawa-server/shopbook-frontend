@@ -1,11 +1,12 @@
 // One product's page: its prices (cost for the owner only: AC20), its sizes in their natural order with each
 // one's stock and own price (AC12, AC19), and the actions for owner and manager (AC31): Edit, a size's prices,
 // Add size (AC10), Remove size only at 0 stock (AC11), Hide / Show (AC27, AC28; never deleted: AC29) and
-// History (AC30). Also the server's warnings that arrived after syncing (e.g. a product with the same name
+// History (AC30). FE6 adds the stock actions for owner and manager: Stock in (the main button), Take out
+// and Count, and each size opens its stock history (Epic 2 AC25). Also the server's warnings that arrived after syncing (e.g. a product with the same name
 // added on another phone). Sales associates see the product and its selling prices only.
 
-import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { useT } from '../../i18n/t.js';
 import { useAuth } from '../../auth/AuthProvider.jsx';
 import { parseQuantity } from '../../lib/quantity.js';
@@ -24,6 +25,7 @@ import MoneyText from '../../components/MoneyText.jsx';
 import MoneyField, { readMoneyField } from '../../components/MoneyField.jsx';
 import Sheet from '../../components/Sheet.jsx';
 import StatusChip from '../../components/StatusChip.jsx';
+import Icon from '../../components/Icon.jsx';
 
 // One label and value line.
 function Line({ label, children }) {
@@ -46,7 +48,13 @@ export default function ProductScreen() {
   const isOwner = role === 'owner';
   const currency = openBusiness?.currency;
   const [sheet, setSheet] = useState(null); // null | { kind: 'prices', size } | { kind: 'addSize' } | { kind: 'remove', size, units }
-  const [message, setMessage] = useState(null);
+  const location = useLocation();
+  // A stock screen that just saved comes back here with what it did ("Stock added.").
+  const [message, setMessage] = useState(location.state?.done ? { tone: 'success', key: location.state.done } : null);
+  // Forget it in the browser history, so coming back to this page later doesn't show it again.
+  useEffect(() => {
+    if (location.state?.done) navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate]);
 
   const product = catalog?.products.find((p) => p.id === productId);
   if (!catalog) return <Screen title="" back />;
@@ -63,8 +71,19 @@ export default function ProductScreen() {
   const warning = catalog.warnings.get(product.id);
 
   return (
-    <Screen title={product.name} subtitle={t(`productType.${product.type}.label`)} back>
-      {message && <Banner tone={message.tone}>{message.text}</Banner>}
+    <Screen
+      title={product.name}
+      subtitle={t(`productType.${product.type}.label`)}
+      back
+      action={
+        canEdit ? (
+          <Button full onClick={() => navigate(`/stock/${product.id}/in`)}>
+            {t('stock.in')}
+          </Button>
+        ) : null
+      }
+    >
+      {message && <Banner tone={message.tone}>{message.key ? t(message.key) : message.text}</Banner>}
       {product.isHidden && <Banner tone="info">{t('product.hiddenNote')}</Banner>}
       {warning && (
         <Banner
@@ -89,7 +108,7 @@ export default function ProductScreen() {
       <section className="flex flex-col rounded-summary bg-paper p-4">
         <div className="flex flex-wrap items-center gap-2 pb-2">
           <StockChip status={stockStatus(total, product, catalog.threshold)} />
-          {product.pending && <StatusChip kind="pending" label={t('sync.notSentYet')} />}
+          {(product.pending || catalog.unsentStockProducts.has(product.id)) && <StatusChip kind="pending" label={t('sync.notSentYet')} />}
         </div>
         <Line label={t('product.inStock')}>
           <strong className="tabular">{quantityText(total, product, t)}</strong>
@@ -116,15 +135,31 @@ export default function ProductScreen() {
               const ownPrice = size.retailMinor != null || size.wholesaleMinor != null;
               return (
                 <li key={size.id} className="flex flex-col gap-2 rounded-card bg-paper px-4 py-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-item font-bold">{size.label}</span>
-                    <MoneyText minor={sellingPrice(product, size)} currency={currency} />
-                  </div>
+                  {/* Owner and manager: the size's name opens its stock history (AC25). */}
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/stock/${product.id}/history/${size.id}`)}
+                      aria-label={`${size.label}: ${t('stock.history.title')}`}
+                      className="-mx-2 flex min-h-tap items-center justify-between gap-3 rounded-input px-2 text-left active:bg-primary-soft"
+                    >
+                      <span className="text-item font-bold">{size.label}</span>
+                      <span className="flex items-center gap-1">
+                        <MoneyText minor={sellingPrice(product, size)} currency={currency} />
+                        <Icon name="chevron" />
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-item font-bold">{size.label}</span>
+                      <MoneyText minor={sellingPrice(product, size)} currency={currency} />
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center gap-2 text-secondary text-muted">
                     <span>{t('stock.left', { qty: quantityText(units, product, t) })}</span>
                     <StockChip status={stockStatus(units, product, catalog.threshold)} />
                     {ownPrice && <span>· {t('product.ownPrice')}</span>}
-                    {size.pending && <StatusChip kind="pending" label={t('sync.notSentYet')} />}
+                    {(size.pending || catalog.unsentStockLevels.has(`${product.id}:${size.id}`)) && <StatusChip kind="pending" label={t('sync.notSentYet')} />}
                   </div>
                   {canEdit && (
                     <div className="grid grid-cols-2 gap-2">
@@ -145,6 +180,19 @@ export default function ProductScreen() {
 
       {canEdit && (
         <div className="flex flex-col gap-2 pt-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={() => navigate(`/stock/${product.id}/out`)}>
+              {t('stock.out')}
+            </Button>
+            <Button variant="secondary" onClick={() => navigate(`/stock/${product.id}/count`)}>
+              {t('stock.count')}
+            </Button>
+          </div>
+          {sizes.length === 0 && (
+            <Button variant="secondary" full onClick={() => navigate(`/stock/${product.id}/history/-`)}>
+              {t('stock.history.title')}
+            </Button>
+          )}
           <Button variant="secondary" full onClick={() => navigate(`/stock/${product.id}/edit`)}>
             {t('product.edit')}
           </Button>

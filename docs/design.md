@@ -8,9 +8,11 @@ The visual reference is the design canvas I share separately (brand, logo, colou
 
 ## 1. Brand name
 
-The name shown to users is **Kanbuk** (chosen 6 Nov 2026, replacing Ledga). "Shop Book" stays the project's internal name (documents, database names).
+The name shown to users is **Tabova** (chosen 11 Nov 2026, replacing Kanbuk). "Shop Book" stays the project's internal name (documents, database names, folders).
 
-- The app's own name appears in exactly **one** place: the dictionary key `app.name` (every language), value `"Kanbuk"`. The manifest's `name`/`short_name` and the `<title>` read the same value at build time.
+- The app's own name appears in exactly **one** place: the dictionary key `app.name` (every language), value `"Tabova"`. The manifest's `name`/`short_name` and the `<title>` read the same value at build time.
+- **Wordmark:** the name in **lowercase** with a **gold full stop**: "tabova." (ink text, the full stop in `--color-gold`). Built by `components/Wordmark.jsx` (Welcome and the splash) and by the boot splash in `index.html`; the lowercase is done with CSS, so the name stays "Tabova" for screen readers, and the full stop is decoration (part of the logo, hidden from screen readers). This is the one place gold is used for a character, as part of the logo.
+- **Tagline:** "Every sale, safely kept." (`app.tagline`, every language), under the wordmark on Welcome and as the manifest's `description`.
 - **Never type the name anywhere else.** Changing the brand later must be a one-line change plus new icons.
 - The **business's** name (e.g. "Adwoa Fabrics") is a different thing: it comes from Business settings (`businessName`) and is never typed into code.
 
@@ -124,9 +126,9 @@ The canvas shows these; build to match them. Sample names and amounts on the can
    - Header ("Sell", business name, sync chip). Under it a **Retail / Wholesale** switch for the whole sale (two 48px segments; Retail by default).
    - "Find a product" search. With the search empty, a **"Most sold this week"** list shows first, then all products.
    - Product cards: name, how many left, price (the retail or wholesale price, following the switch), and a 48px green **+**. A product already in the sale gets a 2px green border and "2.5 yards in sale"; low stock shows its chip.
-   - **Choosing a size:** tapping a product with more than one size opens a `Sheet` listing its sizes (each with its price and how many left); a product with one size goes straight to quantity.
-   - **Quantity:** a sheet with − / number / + (whole units, or half yards for yard products) and **Add to sale**.
-   - **Agreed price:** in the sale review, each line has **Change price**: a money field and quick notes ("Regular customer", "Bulk", "Damaged", "Other"), with a warning in words when the price is below wholesale.
+   - **Choosing a size:** tapping a product with sizes opens a `Sheet` listing its sizes (each with its price and how many left); **tapping a size adds it with quantity 1** (backlog Epic 3 AC2), and a product without sizes is added straight away. The quantity is then changed on the sale line with **−** / **+** or by typing. (Changed 21 Nov 2026: no quantity sheet for most products, so a sale takes fewer taps.)
+   - **Quantity sheet, yard products only:** a sheet with − / number / + in half yards ("2.5 yards") and **Add to sale**, because half yards need typing.
+   - **Agreed price:** in the sale review, each line has **Change price**: a money field and the quick notes **Bargained**, **Regular customer**, **Damaged item**, **Bulk buyer**, and **Type my own** (up to 200 characters) (backlog Epic 3 AC9; changed 21 Nov 2026), with a warning in words when the price is below wholesale.
    - Fixed at the bottom: item count and the total (30/800), then **Review and save sale**. The review screen then takes payment, customer and confirmation as the app plan describes.
 2. **Sale saved / receipt:** green tick and "Sale saved", with "Saved on this phone · sends when online" when not yet sent. A receipt card: **business name** and shop phone (from Business settings), receipt number and time, the lines, total, how it was paid, any amount still owed, the **receipt note** from settings, "Served by <name>". Buttons: **Send receipt on WhatsApp** (main), **Send by SMS**, **New sale**.
    - **Every receipt line has one format:** first line the product and size ("Ankara print · 6 yards", "Lace"); second line **quantity × unit price** ("1 × GH₵ 120.00", "2.5 yards × GH₵ 35.00"); the line amount on the right. The unit appears only for yard products.

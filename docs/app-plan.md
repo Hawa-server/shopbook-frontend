@@ -1,5 +1,7 @@
 # Shop Book: App Plan (frontend project)
 
+> **Name (11 Nov 2026):** The product's name is **Tabova**. 'Shop Book' in these documents is the working name; internal names (`shopbook-<id>` databases, `STOREBOK_` folders) don't change.
+
 How to build the **phone app** for Shop Book: an installable web app (PWA) for Android phones that works fully offline and **syncs** with the server whenever there's data. The server has its own plan: `docs/server-plan.md`, which also holds the repository layout, the order of authority between documents, and the whole-project build order.
 
 **Working with Claude Code:** the frontend is its own project (`STOREBOK_FRONTEND`, its own Git repository); open Claude Code in its root folder for every FE task. All its rules are in that project's `CLAUDE.md`. It can't see the backend; `docs/api.md` is copied in by me after each backend task. Git and deployment are done by me; Claude Code writes no deployment instructions.
@@ -18,6 +20,7 @@ How to build the **phone app** for Shop Book: an installable web app (PWA) for A
 | FE5 onwards (features) | **FE3.5** (the two-phone torture test passes), plus the matching server task |
 | FE8 (customers and debts) | BE9 **and BE13** (the "Remind today" list uses `GET /reports/reminders`) |
 | FE13, FE14 | BE15, BE16 (and BE17 for the Help message's version) |
+| FE15 (Play Store release) | FE12 done; the brand and the package name decided by me; the server's privacy notice names the brand |
 
 ---
 
@@ -358,6 +361,14 @@ Statements, receipts and reminders open **WhatsApp** (`https://wa.me/<number>?te
 
 ---
 
+## Play Store ready (from 11 Nov 2026)
+
+The app will also be released on Google Play as a Trusted Web Activity (FE15): the live site, opened full-screen by a small Android app. So, in every task:
+
+- **Nothing that only works in a browser tab.** No feature may depend on the address bar, browser menus, pop-up windows or opening a second tab. Links that leave the app (WhatsApp, email) open the phone's own app; downloads (CSV) and sharing must work in the installed app too.
+- **The manifest stays complete:** `id`, name and short name from `app.name`, a real description, `lang`, `start_url`, `scope`, `display: standalone`, portrait, theme and background colours, the 192 and 512 icons and the maskable icon, and (from FE15) `categories` and `screenshots`.
+- **Nothing breaks the link with the store app:** `/.well-known/` is never rewritten to the app, and the app stays on one origin.
+
 ## Testing on phones
 
 - **Every task:** 390px width in the browser, **airplane mode**, and a real Android phone where possible.
@@ -500,3 +511,24 @@ Every screen at 360px and 390px, in English and Twi (a Twi speaker reviews the w
 **Done when:** the test shop uses the app for a full day without the notebook; every clip listed in `design.md` §12 plays in airplane mode in both languages, all the clips together are under 1 MB, and a test shows the button hidden when the phone can't play the format.
 
 **If time runs short:** FE1–FE8, FE11 and FE13's download and Help make a usable first version; FE9, FE10, closing a business and FE14 (practice shop) can follow.
+
+### FE15 — Play Store release (Android) (F19)
+
+Added 11 Nov 2026. The last task, after FE12: the same live app, installable from Google Play. No new screens except the privacy page; no new app library.
+
+- **Packaging: Bubblewrap**, Google's command-line tool, run on my laptop (a build tool, never an app dependency). Why not PWABuilder: it works through a website and can create and keep the signing key for you, but our key must be made and kept only by me; Bubblewrap does everything on the laptop and its settings file (`twa-manifest.json`) can be kept with the project. The Android project it generates and any key files stay out of Git (`.gitignore`). Package name decided by me (for example `com.<brand>.app`) and never changed after the first release.
+- **Digital Asset Links:** `public/.well-known/assetlinks.json` names the package and the SHA-256 fingerprints of the **app signing key** (shown in Play Console when Play App Signing is on) and of the **upload key**. `vercel.json` excludes `/.well-known/` from the app rewrite and serves the file as `application/json`. This is what lets the installed app open without the browser address bar.
+- **Privacy page:** `/privacy` (and `/terms`), readable without signing in and linked from Welcome and More. It shows the privacy notice from `GET /api/legal/current` (public, not signed) in the person's language with `MarkdownText`, and keeps the last copy on the phone so it opens offline. The text itself comes only from the server; if it doesn't name the brand, that's a backend change. The live `/privacy` address is the privacy policy link in the store listing.
+- **Manifest:** completed as in "Play Store ready" (adds `categories` and `screenshots`).
+- **Store listing** (files kept in `store/`, text in English and Twi, reviewed by a Twi speaker): the brand name; a short description (up to 80 characters) and a long one (up to 4,000); the 512×512 icon; a 1024×500 feature graphic from `design.md`; at least four phone screenshots taken in the test shop (never real customers). If Play Console doesn't offer Twi as a listing language, the Twi text goes below the English in the same description.
+- **Uninstalling:** Help and the store description say plainly that uninstalling the app can delete records not yet sent from that phone, so send everything first ("All sent" in the header).
+
+**For me (not built, not written up as steps):** the Google Play developer account; the upload key, generated and kept by me, backed up safely, never in Git or chat; Play App Signing; the store listing, Data safety form and content rating; the closed test with real testers that Play requires of new personal accounts (the number of testers and days shown in Play Console); then the release.
+
+**Done when:**
+- the app installed from the closed test opens **with no browser address bar** (proves `assetlinks.json` works);
+- it opens and sells in airplane mode;
+- installing an update from Play with records not yet sent keeps every record and every unsent operation;
+- Chrome DevTools shows the manifest with no errors and the app as installable, and Bubblewrap's checks pass;
+- `/privacy` opens without signing in, in English and Twi, and offline after the first visit;
+- the listing, icon, feature graphic and screenshots are in `store/`, in English and Twi.

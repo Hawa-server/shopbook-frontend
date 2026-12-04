@@ -215,10 +215,10 @@ describe('pull pages and the cursor', () => {
   it('an unknown row type stops the pull WITHOUT moving the cursor, but pushing still happens', async () => {
     const server = fakeServer();
     const { businessId, db } = await freshBusiness();
-    server.rows.push({ type: 'sale', serverSeq: ++server.seq, data: { id: 'x1' } }); // a type from a later task
+    server.rows.push({ type: 'expense', serverSeq: ++server.seq, data: { id: 'x1' } }); // a type from a later task (FE10)
     await changeSettings(db, { receiptNote: 'still sent' });
     const outcome = await syncBusiness(businessId, { request: server.request });
-    expect(outcome).toMatchObject({ kind: 'updateApp', type: 'sale', sent: 1 });
+    expect(outcome).toMatchObject({ kind: 'updateApp', type: 'expense', sent: 1 });
     expect(await db.outbox.count()).toBe(0);
     expect((await getMeta(db, 'cursor')) ?? 0).toBe(0);
     expect(await db.settings.get('business')).toMatchObject({ receiptNote: 'still sent' }); // from the push result
@@ -301,5 +301,44 @@ describe('products, sizes and stock (FE5)', () => {
     expect((await db.stockMovements.get('m2')).syncState).toBe(SYNC_STATE.NOT_ACCEPTED);
     expect((await db.stockLevels.get(levelKey('p1', null))).units).toBe(5);
     expect(await db.needsAttention.count()).toBe(1);
+  });
+});
+
+describe('team names (FE6, api.md teamMember)', () => {
+  it('stores teamMember rows by userId, beside the owner\'s membership row with the same serverSeq', async () => {
+    const { db } = await freshBusiness();
+    await applyPage(db, {
+      rows: [
+        { type: 'membership', serverSeq: 7, data: { id: 'm1', userId: 'u2', name: 'Kofi Boateng', role: 'manager', status: 'active' } },
+        { type: 'teamMember', serverSeq: 7, data: { userId: 'u2', name: 'Kofi Boateng', role: 'manager', active: true } },
+      ],
+      nextCursor: 7,
+    });
+    expect(await db.memberships.get('m1')).toMatchObject({ name: 'Kofi Boateng' });
+    expect(await db.teamMembers.get('u2')).toMatchObject({ name: 'Kofi Boateng', active: true });
+    // A newer row for the same person replaces the old one (removed: the name stays for what they recorded).
+    await applyPage(db, { rows: [{ type: 'teamMember', serverSeq: 9, data: { userId: 'u2', name: 'Kofi Boateng', role: 'manager', active: false } }], nextCursor: 9 });
+    expect(await db.teamMembers.get('u2')).toMatchObject({ active: false });
+    expect(await getMeta(db, 'cursor')).toBe(9);
+  });
+});
+
+describe('debt rows (FE8, Dexie version 5)', () => {
+  it('stores repayment, debtWriteOff, openingDebt and reminder rows instead of stopping the pull', async () => {
+    const { db } = await freshBusiness();
+    await applyPage(db, {
+      rows: [
+        { type: 'repayment', serverSeq: 1, data: { id: 'r1', customerId: 'c1', receiptNumber: 'K7M-0043', amountMinor: 5000, method: 'cash', correctsRepaymentId: null } },
+        { type: 'debtWriteOff', serverSeq: 2, data: { id: 'w1', customerId: 'c1', amountMinor: 1000, reason: 'moved', correctsDebtWriteOffId: null } },
+        { type: 'openingDebt', serverSeq: 3, data: { id: 'o1', customerId: 'c1', amountMinor: 30000, owedSince: '2026-10-11', correctsOpeningDebtId: null } },
+        { type: 'reminder', serverSeq: 4, data: { id: 'm1', customerId: 'c1', channel: 'whatsapp', recordedAt: '2026-11-18T09:30:00.000Z' } },
+      ],
+      nextCursor: 4,
+    });
+    expect(await db.repayments.get('r1')).toMatchObject({ amountMinor: 5000 });
+    expect(await db.debtWriteOffs.get('w1')).toMatchObject({ reason: 'moved' });
+    expect(await db.openingDebts.get('o1')).toMatchObject({ owedSince: '2026-10-11' });
+    expect(await db.reminders.get('m1')).toMatchObject({ channel: 'whatsapp' });
+    expect(await getMeta(db, 'cursor')).toBe(4);
   });
 });

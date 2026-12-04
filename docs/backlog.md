@@ -1,5 +1,7 @@
 # Shop Book (working name): Backlog
 
+> **Name:** the product's name is **Tabova** (chosen 11 Nov 2026). "Shop Book" in these documents is the working name; internal names (`shopbook-<id>` databases, `STOREBOK_` folders) don't change.
+
 The full product backlog for Shop Book, a bookkeeping app for market traders: products and stock, sales, payments, debts, and a team that works offline and syncs. **Part 1** lists the user stories. In **Part 2**, each user story group becomes an **epic** and goes through four steps:
 
 **How the documents fit together:** this backlog says **what** to build and why; `docs/server-plan.md` and `docs/app-plan.md` say **how**; Claude Code works in two separate projects, each with its own `CLAUDE.md`: the backend (`STOREBOK_BACKEND`) and the frontend (`STOREBOK_FRONTEND`); this backlog is the same file in both. If they disagree, this backlog wins and the plan is corrected.
@@ -47,6 +49,7 @@ Each story below will go through the four planning steps (acceptance criteria, s
 6. **Cost price is private.** As a shop owner, I want only me to see cost prices and profit, so that my staff see selling prices but not my margins.
 7. **Find a product fast.** As a seller, I want to search products by typing part of the name, so that I can find one among many in seconds.
 8. **Edit and hide products.** As a shop owner, I want to change a product's details or prices, or hide one I no longer sell, so that the list stays correct without losing past sales.
+9. **Product photos** (added 11 Nov 2026). As an owner or manager, I want to add a photo to a product, so that sellers can recognise it quickly in the product list and at the till.
 
 ### Epic 2: Stock
 
@@ -390,7 +393,7 @@ From Part 1, Epic 1.
 - **AC1: Add a product.** Given I'm the owner, when I enter a name, choose a type (clothing, shoes, fabric, or other), a unit, and its prices, and save, then the product appears in my product list straight away, even with no internet.
 - **AC2: Name required.** Given I'm adding a product, when the name is empty or only spaces, then it isn't saved and I see "Enter a product name."
 - **AC3: Name length.** Given I'm adding a product, when the name is longer than 80 characters, then it isn't saved and I see "Use a shorter name (up to 80 characters)."
-- **AC4: Duplicate name.** Given my business already has a product called "Black sandal", when I add another "black sandal" (any capitals or extra spaces), then I'm warned "You already have a product with this name" and can change it or open the existing one.
+- **AC4: Duplicate name.** Given my business already has a product called "Black sandal", when I add another "black sandal" (any capitals or extra spaces), then I'm warned "You already have a product with this name" and can change it or open the existing one. If I save it anyway, or two phones added the same name offline, both products are kept, so no sale of either is lost, and the one the server receives second is warned. The same applies to two sizes of one product with the same label.
 - **AC5: Starting stock.** Given I'm adding a product, when I enter a starting quantity (for each size, if it has sizes), then that stock is recorded as the product's first stock entry, with my name and the date.
 - **AC6: Business only.** Given I add a product, then it belongs only to my business, and no other business can ever see it.
 
@@ -427,9 +430,9 @@ From Part 1, Epic 1.
 
 ### Editing and hiding
 
-- **AC26: Edit.** Given I'm the owner, when I change a product's name, type details, unit, or prices and save, then the changes appear on every team member's phone after they sync.
-- **AC27: Hide.** Given I'm the owner, when I hide a product, then it no longer appears in the list for selling, but past sales, debts, and reports still show it by name.
-- **AC28: Show hidden.** Given I'm the owner, when I choose "Show hidden products", then I can see and un-hide them.
+- **AC26: Edit.** Given I'm the owner or a manager, when I change a product's name, type details, unit, or selling prices (only the owner sees or changes cost prices) and save, then the changes appear on every team member's phone after they sync.
+- **AC27: Hide.** Given I'm the owner or a manager, when I hide a product, then it no longer appears in the list for selling, but past sales, debts, and reports still show it by name.
+- **AC28: Show hidden.** Given I'm the owner or a manager, when I choose "Show hidden products", then I can see and un-hide them.
 - **AC29: Never deleted.** Given a product has ever been sold or stocked, then it can't be deleted, only hidden.
 - **AC30: Who changed it.** Given a product's prices or name are changed, then the change is recorded with who made it and when, and the owner can see the history.
 
@@ -439,6 +442,15 @@ From Part 1, Epic 1.
 - **AC34: Profit needs a cost price.** Given a product has no cost price yet, then sales of it still work, and the owner's profit figures show "Profit incomplete: X products need a cost price" instead of a wrong number.
 - **AC32: Offline edits.** Given the owner adds or edits products while offline, then the changes are saved on the phone and sent automatically when there's data, and other phones receive them on their next sync.
 - **AC33: Two languages.** Given my language is Twi, then product screens, buttons, units, size names, warnings, and messages are in Twi; product names stay exactly as typed.
+
+### Product photos (added 11 Nov 2026)
+
+- **AC35: One photo per product.** An owner or manager can take or choose one photo per product, and can replace or remove it. Sales associates see photos but can't change them.
+- **AC36: Small and private photos.** The phone shrinks the photo to about 600 px and re-saves it before upload, removing location and camera details; a photo is about 50–80 KB.
+- **AC37: Photos offline.** Adding a photo works offline: the product saves at once, the photo uploads in the background when there's internet and keeps retrying, and everyone sees a placeholder until it arrives. A photo problem never stops a product or a sale from syncing.
+- **AC38: Allowed photos.** Only JPEG or WebP photos up to 300 KB are accepted; anything else is refused with a clear message.
+- **AC39: Photos stay in the business.** A business's photos are private: only its own members can see them, and no one else can view or replace them.
+- **AC40: Photos aren't permanent records.** Replacing a photo is allowed, and old photos no product uses any more are cleaned up by the agreed rule (unused for 30 days). Closing a business or resetting the practice shop deletes its photos too.
 
 ## Step 2: Stories and points
 
@@ -528,7 +540,13 @@ As a shop owner, I want every sale checked against the price the seller's phone 
 
 **Acceptance:** every accepted product or size change keeps its prices and cost as a numbered version; a sale line names the version it used; the server checks the price against that version and sets the cost itself; a sale at an older price is saved and flagged "Older price used"; a phone can never send its own cost. **Technical notes:** `PriceVersion` (server plan, "Sale prices, older versions and cost", ADR-23).
 
-**Epic 1 total:** 12 stories, **40 points** (Must have: 37; Should have: 3).
+### Story 1.11: Product photos (added 11 Nov 2026)
+
+**Points:** 3 | **Priority:** Should have | **Dependencies:** 1.1, 1.9 | **Covers:** AC35–AC40
+
+As an owner or manager, I want to add a photo to a product, so that sellers can recognise it quickly in the product list and at the till.
+
+**Epic 1 total:** 13 stories, **43 points** (Must have: 37; Should have: 6).
 
 ## Step 3: Product owner decisions
 
@@ -585,14 +603,14 @@ From Part 1, Epic 2. ## Step 1: Acceptance criteria
 ### Removing stock
 
 - **AC6: Remove with a reason.** Given I'm the owner or manager, when I remove stock, then I must choose a reason: **Damaged**, **Lost or stolen**, **Returned to supplier**, **Used or given away**, or **Other** (which needs a written note).
-- **AC7: Can't remove what isn't there.** Given a size shows 3 in stock on my phone, when I try to remove 5, then I see "Only 3 in stock" and can't save.
+- **AC7: Taking out more than the phone shows.** Given a size shows 3 in stock on my phone, when I try to take out 5, then I see "This phone shows only 3 in stock. Take out 5 anyway?" and it's saved only if I confirm. It's never blocked: another phone may have added stock while offline, and a real removal (such as damaged goods) must always be recordable. If the stock goes below zero, the removal is flagged "Stock was below zero when this arrived" for the owner and manager. (Changed 17 Nov 2026.)
 - **AC8: Confirm first.** Given I'm removing stock, then I see a summary ("Remove 2 × Black sandal, size 42: Damaged") and confirm before it's saved; once saved, it can't be edited or deleted, only balanced by adding stock again.
 - **AC9: The owner sees removals.** Given anyone removes stock, then the removal appears in that day's summary with the person, product, size, quantity, and reason, for the owner and manager.
 
 ### Counting stock
 
-- **AC10: Record a count.** Given I'm the owner or manager, when I count a size and enter the number on the shelf, then the app records the difference as an adjustment (for example, "Counted 4, expected 6: −2") with my name.
-- **AC11: Reason for a difference.** Given a count differs from the expected stock, then a reason is required before saving; given it matches, the count is saved as "Checked, correct" with no reason.
+- **AC10: Record a count.** Given I'm the owner or manager, when I count a size and enter the number on the shelf, then the count is saved with my name and I see the difference from what was expected (for example, "Counted 4, expected 6: −2"). The count records what was on the shelf; the difference is worked out, so if another phone's sale from before the count arrives later, the difference corrects itself.
+- **AC11: Reason for a difference.** Given a count differs from what my phone showed, then I must choose a reason (**Damaged**, **Lost or stolen**, **Miscounted before**, or **Other**, which needs a written note) before saving; given it matches, the count is saved as "Checked, correct" with no reason.
 - **AC12: Counting during the day close.** Given the manager is closing the day, then the spot-check of shelves uses this same count screen.
 
 ### Seeing stock
@@ -644,7 +662,7 @@ As a shop owner or manager, I want to remove damaged, lost, or returned items wi
 
 As a manager, I want to type what I counted and let the app work out the difference, so that I don't do sums at closing time.
 
-**Technical notes:** the phone sends the **difference** it calculated and the counted number. If other phones' sales arrive later, the server keeps the difference as sent and recalculates stock from all movements; a count is a snapshot, not an overwrite (F-7).
+**Technical notes:** the phone sends the **counted number** and what it showed (the baseline), never a difference. Stock afterwards is the count plus the movements recorded after it, and the difference is worked out from the records, so it corrects itself when other phones' sales arrive late (Story 2.9, ADR-24).
 
 ### Story 2.4: Stock list by product and size
 
@@ -694,7 +712,7 @@ As a shop owner, I want a count to record what was really on the shelf, so that 
 |---|---|---|---|---|
 | 2-1 | Where does a delivery's cost go? | **On the product.** A restock records quantities only; the owner updates the product's cost price when the supplier's price changes. Each sale keeps the cost at the time it was sold, for profit. | The manager receives deliveries but can't see costs; the owner already knows what she paid for every item. | A cost on every delivery (the manager can't enter it; the owner would have to fill in every delivery). |
 | 2-2 | When is a size "low"? | **Per size, at a business-wide level (default 3),** with an optional different level per product, or warnings off. | Customers ask for a size, not a total; fabrics in yards need a higher level than shoes. | One level for everything; per product total only. |
-| 2-3 | Can a removal take stock below zero? | **No.** The phone blocks removing more than it shows. (Sales still can, because the goods have already gone.) | A removal is a choice, so it should match the shelf. If another phone's sale arrives later, the server saves the removal and flags below zero, like a sale. | Allow it with a warning. |
+| 2-3 | Can a removal take stock below zero? | **Yes, after a warning.** When a removal is more than the phone shows, the phone warns ("This phone shows only 3 in stock. Take out 5 anyway?") and saves only when the person confirms; it never blocks. The server always accepts it and flags below zero, like a sale. *(Changed by the product owner, 17 Nov 2026.)* | The phone's number can be out of date (another phone may have added stock offline), and a real removal such as damaged goods must always be recordable: refusing it would make the books less true. The warning still catches typing mistakes. | Block removing more than the phone shows (the earlier decision). |
 | 2-4 | Removal reasons? | **A fixed list plus Other with a note:** Damaged, Lost or stolen, Returned to supplier, Used or given away, Other. | Quick to choose, easy to total by reason, translatable. | Free text only. |
 | 2-5 | How does a count work? | **Type the number counted; the app records the difference.** A matching count is saved as "Checked, correct". (Clarified 1 Nov 2026: the count is saved as **what was on the shelf**, and becomes the new starting point for that size; the difference is worked out from it, so a sale made on another phone just before the count but synced later can't make stock wrong.) | No sums at closing time; checks are recorded even when nothing is wrong. | Type the difference. |
 | 2-6 | Can stock records be edited? | **No.** Like sales, a wrong entry is balanced by a new one (add or remove with a reason). | Same rule as every permanent record. | Edit within a few minutes. |
@@ -1107,6 +1125,23 @@ As a shop owner, I want to cancel a wrongly recorded write-off (or repayment, or
 
 ---
 
+# Epic 5: Keeping customers informed (reminders planned 18 Nov 2026)
+
+From Part 1, Epic 5. **Planned so far:** the weekly reminders (story 30) and the customer's language they use (story 31). Statements and repayment receipts (stories 28 and 29) get their criteria when the rest of the epic is planned.
+
+## Step 1: Acceptance criteria (reminders)
+
+- **AC1: Remind today.** Given I'm the owner or a manager, when I open **Remind today**, then I see every customer who still owes, whose oldest unpaid debt is **at least 7 days old**, and who **hasn't been sent a reminder in the last 7 days** (and isn't paused, AC8), oldest debt first, each with the amount owed and "Owed for 12 days". A customer who has paid in full, or is in credit, never appears. It **works offline**, from what the phone had at its last sync (SMS works without data, and every screen reads the phone's own records). *(Changed by the product owner, 18 Nov 2026: no "needs internet".)*
+- **AC2: Every week until paid.** Given a customer is on the list, when I send them a reminder, then they leave the list and come back 7 days later if they still owe, every week until they've paid. A day nobody opened the list isn't lost: they stay on it until someone sends one.
+- **AC3: Ready to send, in their language.** Given I tap a customer on the list, then WhatsApp (or SMS, if I choose) opens with a polite reminder ready in **the customer's language** (English or Twi; English if a text isn't translated yet): the shop's name, what they owe and since when. I tap Send myself; nothing is ever sent automatically.
+- **AC4: Reminder sent.** Given I tapped Send, then the customer shows "Reminder sent today" (later "Reminder sent 3 days ago") on the list and their page, on every owner's and manager's phone after syncing. It records that **Send was tapped**: the app can't know whether WhatsApp or SMS delivered it. Recording works offline and syncs later.
+- **AC5: Debts from the notebook count.** Given a customer's debt was brought forward from the notebook with the date it started, then their debt's age counts from that date (a debt started 40 days ago shows "Owed for 40 days" and appears straight away).
+- **AC6: No phone number.** Given a customer on the list has no phone number, then they show "No number" with a way to add one, and stay on the list until a reminder is sent.
+- **AC7: Sales associates.** Given I'm a sales associate, then I don't see Remind today or "Reminder sent" (Decision F-17). Sending a customer their balance is not a reminder and isn't recorded as one.
+- **AC8: Pause reminders.** Given I'm the owner or a manager and I've agreed a payment plan with a customer, when I choose **Pause reminders until** a date, then the customer doesn't appear in Remind today until that date, and their page shows "Reminders paused until 5 Dec". I can end the pause early. The pause never changes what they owe.
+
+---
+
 # Totals so far (Epics 0–4)
 
 | Epic | Stories | Points | Must have | Should have |
@@ -1127,6 +1162,6 @@ These epics from Part 1 go through the four steps next, in this order:
 | Order | Epic | User stories |
 |---|---|---|
 | 1 | Epic 6 and 6b: Daily summary, expenses, and closing the day | |
-| 2 | Epic 5: Keeping customers informed | Statements, receipts, weekly reminders, customer language |
+| 2 | Epic 5: Keeping customers informed | Statements and receipts still to plan (the reminders' criteria are above, 18 Nov 2026) |
 
 Until an epic is planned here, `docs/server-plan.md` and `docs/app-plan.md` describe it in enough detail to build; both are updated when the epic's decisions are made.

@@ -19,6 +19,9 @@
         font-family: system-ui, Roboto, "Segoe UI", sans-serif; color: #1B1B18; }
       .boot-splash img { width: 7rem; height: 7rem; animation: boot-pulse 1.6s ease-in-out infinite; }
       .boot-splash p { margin: 0; font-size: 1.875rem; font-weight: 800; }
+      /* The wordmark: the name in lowercase with a gold full stop (docs/design.md §1). */
+      .boot-splash .name { text-transform: lowercase; }
+      .boot-splash .dot { color: #F2B544; }
       @keyframes boot-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.06); opacity: 0.85; } }
       @media (prefers-reduced-motion: reduce) { .boot-splash img { animation: none; } }
     </style>
@@ -28,7 +31,7 @@
       <!--TEST_BUILD_BAR-->
       <div class="boot-splash" aria-busy="true">
         <img src="/icons/logo-mark.svg" alt="" width="112" height="112" />
-        <p>%APP_NAME%</p>
+        <p><span class="name">%APP_NAME%</span><span class="dot" aria-hidden="true">.</span></p>
       </div>
     </div>
     <script type="module" src="/src/main.jsx"></script>

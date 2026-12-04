@@ -846,6 +846,34 @@ So lists open fast, each size's stock is kept ready in `stockLevels` and worked 
 
 Prices are typed as text and read by their digits with the business's currency rules (never floating point). Sizes come from ready-made ranges (`GET /api/reference`) or are typed with commas, and always show in their natural order. Each size can have its own price; empty means "the product's price". The form checks everything `api.md` checks (name 1–80 characters, prices in range, whole or half yards, at most 60 sizes) and **warns** without blocking: wholesale above retail, below cost (owner only), a name you already use.
 
+### Browser walk-through results (FE5, 17 Nov 2026)
+
+Run once on the laptop, at 390px, against the **local** backend only (three separate Chrome profiles as three phones: owner, manager, sales associate). All 21 checks passed:
+
+| Check | Result |
+|---|---|
+| Owner adds a shoe with sizes 40–42, prices and starting stock 5, empty, 2 → 7 pairs; the empty box made no stock (AC1, AC5, AC7) | Passed |
+| Sizes in natural order, each with its stock and "Out of stock" / "Low stock" (AC12) | Passed |
+| Sent to the server (outbox empty) | Passed |
+| A duplicate name is warned about, with "Open it" (AC4) | Passed |
+| An empty name and missing prices are refused in words (AC2, AC17) | Passed |
+| Fabric by the yard: only whole or half yards, shown as "2.5 yards"; wholesale above retail warned (AC13, AC15, AC18) | Passed |
+| A size with its own price (AC19) | Passed |
+| A size added later, with new stock (AC10) | Passed |
+| A size with stock can't be removed; one at 0 can (AC11) | Passed |
+| Hiding takes a product off the list; "Show hidden products" shows it (AC27, AC28) | Passed |
+| History shows who changed what (AC30) | Passed |
+| Search ignores capitals and extra spaces (AC22) | Passed |
+| Nothing found: says so, with "Add" for owner and manager (AC25) | Passed |
+| **Airplane mode:** a new product saved at once with "Not sent yet", then sent when back online | Passed |
+| A manager never sees cost prices, and none are stored on the manager's phone (AC20, AC31) | Passed |
+| A manager's product appears in the owner's "Cost price needed" (AC17) | Passed |
+| A manager sees the history, without cost | Passed |
+| A sales associate only views products: no Add, Edit, Prices, Remove, Hide or History (AC31) | Passed |
+| Twi at 360px and 130% text: product list, product page, product form (nothing wider than the screen, title clear of the sync chip) | Passed |
+
+Fixed along the way: the sync chip could slide over the screen title at 130% text (it now wraps in its own space), and the ready-made size ranges showed their English names in Twi (the app now has its own names for them).
+
 ### Checks still to do on real devices (FE5)
 
 | Check | Status |
@@ -881,6 +909,7 @@ Prices are typed as text and read by their digits with the business's currency r
 | `sizeRange.shoes_eu` | Shoe sizes (30–46) | Mpaboa kɛseɛ (30–46) | Waiting for a Twi speaker |
 | `sizeRange.clothing_letters` | Clothing sizes (XS–XXXL) | Ntadeɛ kɛseɛ (XS–XXXL) | Waiting for a Twi speaker |
 | `sizeRange.children_years` | Children's ages (1Y–12Y) | Mmofra mfeɛ (1Y–12Y) | Waiting for a Twi speaker |
+| `app.tagline` | Every sale, safely kept. | Adetɔn biara, wɔakora so yie. | Waiting for a Twi speaker |
 | `stock.left` | {qty} left | {qty} aka | Waiting for a Twi speaker |
 | `stock.status.low` | Low stock | Aka kakra | Waiting for a Twi speaker |
 | `stock.status.out` | Out of stock | Asa | Waiting for a Twi speaker |
@@ -1009,3 +1038,627 @@ Prices are typed as text and read by their digits with the business's currency r
 | `errors.code.SIZES_NOT_ALLOWED` | Fabric has no sizes. | Ntoma nni kɛseɛ. | Waiting for a Twi speaker |
 | `errors.code.UNIT_LOCKED` | This product already has stock, so it can't switch between yards and other units. | Adeɛ yi wɔ nneɛma dada, enti wɔntumi nsesa nfi yaad mu nkɔ susudua foforɔ mu. | Waiting for a Twi speaker |
 | `errors.code.SIZE_HAS_STOCK` | This size still has stock, so it can't be removed. | Kɛseɛ yi da so wɔ nneɛma, enti wɔntumi nnyi. | Waiting for a Twi speaker |
+
+## FE6: stock
+
+### Where stock lives
+
+The **Stock** tab is still the product list, now with stock on top. Under the search there are **All · Low · Out of stock · Below zero** buttons; a product appears under one when **any** of its sizes is in that state, and its label names the sizes when only some are ("Out of stock: 42"). The owner and managers also see two rows at the top, **"Check the shelf"** and **"Low stock"**, and a small number on the Stock tab's icon: how many sizes are low or out of stock (a screen reader says "5 low"). To stay quick on cheap phones the list shows 50 products, then **Show more**.
+
+On a product's page, owner and manager get **Stock in** (the main button), **Take out** and **Count**; tapping a size's name opens its **stock history**. A sales associate sees the same stock and labels, but none of these buttons, lists or the badge; typing a stock screen's address sends them back to the Stock tab, and the server refuses their stock changes anyway.
+
+### Every change is a permanent record
+
+A delivery, a removal and a count are **never edited or deleted**. A mistake is balanced by another record (add stock, take out, or count again). So every one of them asks for a **confirmation** that says exactly what will be saved ("Add 3 pairs of size 40 and 4 pairs of size 41?", "Remove 5 × Black sandal, size 42: Damaged"). Each save writes the records, their outbox operations and the new stock level in **one transaction**: it works in airplane mode, and the product and size show **"Not sent yet"** until the outbox has sent them.
+
+- **Stock in:** one box per size; an empty box means none came, and a delivery with nothing in it can't be saved. The owner can type a new cost price on the same screen (it's a product edit, saved in the same transaction); a manager never sees a cost field.
+- **Take out:** choose the size, how many and a reason (Other needs a note). Taking out more than the phone shows is **not blocked** (decided 17 Nov 2026): the confirmation warns "This phone shows only 2 in stock. Take out 5 anyway?", and the server saves it and marks it below zero.
+- **Count:** the phone's number is **hidden** until you've typed what's on the shelf, so you count what's really there. Then it shows "Counted 6, expected 8: −2" and asks for a reason; a match is saved as "Checked, correct". What's sent is the number **counted**, what the phone showed and its sync cursor, **never a difference**: the difference is worked out from the records each time, so it corrects itself when another phone's sale arrives late. If a pull changes the stock in the moment between showing and saving, nothing is saved and the screen asks again.
+
+### The lists
+
+- **Low stock:** every low or out-of-stock size, out of stock first, then the lowest compared with its level. Hidden products and products with warnings off are left out. A product can have **its own level** (for example 10 yards for a popular fabric) or warnings off, in the product form's "Low stock warning".
+- **Check the shelf:** every size below zero, with the records that took it there (in the current stretch below zero) and **Count now** / **Stock in**. A size leaves the list by itself when a count or a delivery brings it back.
+- **A size's history:** every movement and count, newest first, with who and when, the reason and the note; counts show their worked-out difference and "Check this count" when a record near it arrived late. It's built from what the phone pulled, so it works offline. **Names:** the server sends the owner's and managers' phones a names-only **`teamMember`** row for everyone who joined the business (never a phone number or email; kept in a new local table, Dexie version 4). History shows "You" for your own records and the person's name for everyone else's, even after they've been removed. A sales associate's phone gets no names.
+
+### Browser walk-through (FE6)
+
+Run on 17 Nov 2026 on the laptop at 390px, against the **local** backend only (separate Chrome profiles as the owner's, a manager's and a sales associate's phones):
+
+| Check | Result |
+|---|---|
+| Stock in: a box per size (empty = none came; nothing at all can't be saved), a confirmation first, the owner's new cost price (AC1–AC5) | Passed |
+| Every size updates at once and shows "Not sent yet" until sent; the delivery and the new cost reach the server (AC1, AC18) | Passed |
+| Fabric: whole or half yards only (1.3 refused, 1.5 accepted), shown as "4 yards" (AC3, AC15) | Passed |
+| Take out: a reason is required, Other needs a note; 5 out of 2 warns "This phone shows only 2 in stock. Take out 5 anyway?" and saves on confirm; the size then shows "−3 pairs left" and "Below zero: check the shelf" (AC6–AC8, AC16) | Passed |
+| Check the shelf lists that size with "Removed −5 · You · time" (AC24) | Passed |
+| Count: the phone's number is hidden until the count is typed; "Counted 6, expected 8: −2"; a reason is required; a matching count is "Checked, correct" (AC10, AC11) | Passed |
+| Counting the shelf (Count now) takes the size off Check the shelf; the removal and counts reach the server | Passed |
+| Low stock list (out of stock first), the number on the Stock tab, and the Out of stock / Below zero filters (AC14, AC19, AC21) | Passed |
+| A size's history, newest first: the count with its difference and reason, the delivery with its note, the starting stock, who and when (AC25) | Passed |
+| A product's own level (10 pairs) makes its sizes low; warnings off takes it off the list (AC20, AC22) | Passed |
+| **Airplane mode:** stock in saved at once with "Not sent yet", then sent when back online (AC18) | Passed |
+| A manager adds stock with no cost field; history says "You" for theirs and the owner's **name** for the owner's (`teamMember`) | Passed |
+| A sales associate sees stock but no Stock in, Take out, Count, lists or badge; typing those addresses goes back to the Stock tab (AC26) | Passed (second try, see below) |
+| Twi at 360px and 130% text: product list, product page, stock in, take out, count (after Check), low stock, check the shelf, history, product form | Passed |
+
+**Notes from the run:**
+- The first sales-associate phone wasn't registered after its first sign-in, so it showed **"Register this phone"** and couldn't sync. Registering by tapping that banner (one password) worked at once, and a second new associate registered automatically. The app forgets the password as soon as the sign-in steps end or the phone goes to the background (on purpose: a password is never kept), so a timing hiccup leaves the banner instead; nothing is lost. I couldn't see the server's answer for the first try.
+- My first Twi checks were wrong: the test set the language in a way the app undoes, so they looked at English screens. Redone properly (and with the Twi PIN screen unlocked): all nine screens passed in Twi.
+- The Twi screens showed **dates in English** ("Tue 17 Nov"). Fixed: day and month names now come from the dictionaries ("Benada 17 Obubuo"), on every screen that shows a date. The times still say "am"/"pm" (see the Twi list).
+
+### Checks still to do on real devices (FE6)
+
+| Check | Status |
+|---|---|
+| The stock list opens and filters in under a second with 2,000 products on a **low-end Android phone** (AC17). On the laptop the lists and filters take well under 200 ms in the tests | Waiting for me |
+
+### Twi to check (FE6)
+
+| Key | English | Draft Twi | Checked |
+|---|---|---|---|
+| `stock.filter.label` | Show | Kyerɛ | Waiting for a Twi speaker |
+| `stock.filter.all` | All | Ne nyinaa | Waiting for a Twi speaker |
+| `stock.filter.low` | Low | Aka kakra | Waiting for a Twi speaker |
+| `stock.filter.out` | Out of stock | Asa | Waiting for a Twi speaker |
+| `stock.filter.belowZero` | Below zero | Ɛkɔ ase sene hwee | Waiting for a Twi speaker |
+| `stock.checkShelfRow.one` | {count} size to check on the shelf | Kɛseɛ {count} a ɛsɛ sɛ wohwɛ dan no so | Waiting for a Twi speaker |
+| `stock.checkShelfRow.other` | {count} sizes to check on the shelf | Kɛseɛ {count} a ɛsɛ sɛ wohwɛ dan no so | Waiting for a Twi speaker |
+| `stock.lowRow.one` | {count} size low or out of stock | Kɛseɛ {count} aka kakra anaa asa | Waiting for a Twi speaker |
+| `stock.lowRow.other` | {count} sizes low or out of stock | Kɛseɛ {count} aka kakra anaa asa | Waiting for a Twi speaker |
+| `stock.badge` | {n} low | {n} aka kakra | Waiting for a Twi speaker |
+| `stock.showMore` | Show more | Kyerɛ pii | Waiting for a Twi speaker |
+| `stock.in` | Stock in | Nneɛma ba mu | Waiting for a Twi speaker |
+| `stock.out` | Take out | Yi fi mu | Waiting for a Twi speaker |
+| `stock.count` | Count | Kan | Waiting for a Twi speaker |
+| `stock.sizeLabel` | Size {size} | Kɛseɛ {size} | Waiting for a Twi speaker |
+| `stock.permanentNote` | Stock records can't be changed after saving. | Wontumi nsesa nneɛma ho nsɛm no bio wɔ akorae akyi. | Waiting for a Twi speaker |
+| `stock.note` | Note | Nsɛm tiawa | Waiting for a Twi speaker |
+| `stock.in.title` | Stock in | Nneɛma ba mu | Waiting for a Twi speaker |
+| `stock.in.hint` | Type how many arrived for each size. Leave a box empty if none came. | Kyerɛw dodoɔ a aba ma kɛseɛ biara. Gyae adaka no hunu sɛ biribiara amma a. | Waiting for a Twi speaker |
+| `stock.in.quantity` | Quantity that arrived | Dodoɔ a aba | Waiting for a Twi speaker |
+| `stock.in.noteHint` | For example, the supplier's name. | Sɛ nhwɛsoɔ, deɛ ɔde bae no din. | Waiting for a Twi speaker |
+| `stock.in.cost` | New cost price | Tɔ-boɔ foforɔ | Waiting for a Twi speaker |
+| `stock.in.costHint` | Only if the supplier's price changed. Now: {amount}. | Sɛ deɛ ɔtɔn ma wo no boɔ asesa nko ara. Seesei: {amount}. | Waiting for a Twi speaker |
+| `stock.in.costHintNone` | Only if the supplier's price changed. | Sɛ deɛ ɔtɔn ma wo no boɔ asesa nko ara. | Waiting for a Twi speaker |
+| `stock.in.confirmTitle` | Add this stock? | Fa saa nneɛma yi ka ho? | Waiting for a Twi speaker |
+| `stock.in.confirmLine` | {qty} of size {size} | {qty}, kɛseɛ {size} | Waiting for a Twi speaker |
+| `stock.in.confirmCost` | New cost price: {amount} | Tɔ-boɔ foforɔ: {amount} | Waiting for a Twi speaker |
+| `stock.in.confirm` | Add stock | Fa ka ho | Waiting for a Twi speaker |
+| `stock.in.done` | Stock added. | Wɔde aka ho. | Waiting for a Twi speaker |
+| `stock.error.enterQuantity` | Enter a quantity. | Kyerɛw dodoɔ. | Waiting for a Twi speaker |
+| `stock.error.atLeastOne` | Enter at least 1. | Kyerɛw baako anaa deɛ ɛboro so. | Waiting for a Twi speaker |
+| `stock.error.noneEntered` | Type a quantity for at least one size. | Kyerɛw dodoɔ ma kɛseɛ baako, anyɛ yie koraa. | Waiting for a Twi speaker |
+| `stock.error.chooseSize` | Choose a size. | Paw kɛseɛ. | Waiting for a Twi speaker |
+| `stock.error.chooseReason` | Choose a reason. | Paw deɛ ɛmaa ɛbaa saa. | Waiting for a Twi speaker |
+| `stock.error.noteRequired` | Write what happened. | Kyerɛw deɛ ɛsii. | Waiting for a Twi speaker |
+| `stock.error.noteLong` | Keep the note to 200 characters. | Ma nsɛm no nnsene nkyerɛwdeɛ 200. | Waiting for a Twi speaker |
+| `stock.out.title` | Take out stock | Yi nneɛma fi mu | Waiting for a Twi speaker |
+| `stock.chooseSize` | Which size? | Kɛseɛ bɛn? | Waiting for a Twi speaker |
+| `stock.out.quantity` | How many? | Dodoɔ sɛn? | Waiting for a Twi speaker |
+| `stock.reasonLabel` | Why? | Adɛn? | Waiting for a Twi speaker |
+| `stock.removal.damaged.label` | Damaged | Asɛe | Waiting for a Twi speaker |
+| `stock.removal.lost.label` | Lost or stolen | Ayera anaa wɔawia | Waiting for a Twi speaker |
+| `stock.removal.supplier_return.label` | Returned to supplier | Wɔde asan akɔma deɛ ɔtɔnee | Waiting for a Twi speaker |
+| `stock.removal.used.label` | Used or given away | Wɔde adi dwuma anaa wɔde ama | Waiting for a Twi speaker |
+| `stock.removal.other.label` | Other | Foforɔ | Waiting for a Twi speaker |
+| `stock.out.confirmTitle` | Take this out? | Yi yei fi mu? | Waiting for a Twi speaker |
+| `stock.out.confirmLine` | Remove {qty} × {name}, size {size}: {reason} | Yi {qty} × {name}, kɛseɛ {size}: {reason} | Waiting for a Twi speaker |
+| `stock.out.confirmLineOne` | Remove {qty} × {name}: {reason} | Yi {qty} × {name}: {reason} | Waiting for a Twi speaker |
+| `stock.out.moreThanShown` | This phone shows only {shown} in stock. Take out {want} anyway? | Fon yi kyerɛ sɛ {shown} pɛ na aka. Wobɛyi {want} ara? | Waiting for a Twi speaker |
+| `stock.out.confirm` | Take out | Yi fi mu | Waiting for a Twi speaker |
+| `stock.out.done` | Stock taken out. | Wɔayi afi mu. | Waiting for a Twi speaker |
+| `stock.count.title` | Count stock | Kan nneɛma | Waiting for a Twi speaker |
+| `stock.count.onShelf` | How many are on the shelf? | Dodoɔ sɛn na ɛwɔ dan no so? | Waiting for a Twi speaker |
+| `stock.count.hint` | Count what you see. The phone's number shows after you type yours. | Kan deɛ wohunu. Fon no dodoɔ bɛda adi wo kyerɛw wo deɛ wie a. | Waiting for a Twi speaker |
+| `stock.count.check` | Check | Hwɛ | Waiting for a Twi speaker |
+| `stock.count.result` | Counted {counted}, expected {expected}: {diff} | Wokan {counted}, na yɛhwɛ kwan {expected}: {diff} | Waiting for a Twi speaker |
+| `stock.count.correct` | Checked, correct | Wɔahwɛ, ɛyɛ pɛ | Waiting for a Twi speaker |
+| `stock.count.save` | Save count | Kora akontaa no | Waiting for a Twi speaker |
+| `stock.count.done` | Count saved. | Wɔakora akontaa no. | Waiting for a Twi speaker |
+| `stock.count.changed` | The stock changed while you were counting: the phone now shows {qty}. Choose a reason, or count again. | Nneɛma no sesaeɛ berɛ a na worekan: afei fon no kyerɛ {qty}. Paw deɛ ɛmaa ɛbaa saa, anaa san kan bio. | Waiting for a Twi speaker |
+| `stock.count.again` | Count again | San kan bio | Waiting for a Twi speaker |
+| `stock.countReason.damaged.label` | Damaged | Asɛe | Waiting for a Twi speaker |
+| `stock.countReason.lost_or_stolen.label` | Lost or stolen | Ayera anaa wɔawia | Waiting for a Twi speaker |
+| `stock.countReason.miscounted_before.label` | Miscounted before | Wɔkan no mfomsoɔ kane | Waiting for a Twi speaker |
+| `stock.countReason.other.label` | Other | Foforɔ | Waiting for a Twi speaker |
+| `stock.history.title` | Stock history | Nneɛma abakɔsɛm | Waiting for a Twi speaker |
+| `stock.history.none` | No stock records yet. | Nneɛma ho nsɛm biara nni hɔ. | Waiting for a Twi speaker |
+| `stock.history.count` | Count | Akontaa | Waiting for a Twi speaker |
+| `stock.history.checkCount` | Check this count: a sale near the count time arrived late | Hwɛ akontaa yi: adetɔn bi a ɛbɛn akontaa berɛ no baa akyiri | Waiting for a Twi speaker |
+| `stock.type.opening` | Starting stock | Mfitiaseɛ nneɛma | Waiting for a Twi speaker |
+| `stock.type.restock` | Added | Wɔde aka ho | Waiting for a Twi speaker |
+| `stock.type.sale` | Sold | Wɔatɔn | Waiting for a Twi speaker |
+| `stock.type.return_in` | Returned | Wɔde asan aba | Waiting for a Twi speaker |
+| `stock.type.exchange_in` | Exchanged in | Wɔsesaa de baa mu | Waiting for a Twi speaker |
+| `stock.type.exchange_out` | Exchanged out | Wɔsesaa de kɔeɛ | Waiting for a Twi speaker |
+| `stock.type.removal` | Removed | Wɔayi | Waiting for a Twi speaker |
+| `stock.flag.belowZeroOnArrival` | Stock was below zero when this arrived | Na nneɛma no akɔ ase sene hwee berɛ a yei baeɛ | Waiting for a Twi speaker |
+| `stock.flag.clockSkew` | The phone's clock looked wrong | Na ɛte sɛ fon no dɔn nyɛ pɛ | Waiting for a Twi speaker |
+| `stock.who.you` | You | Wo | Waiting for a Twi speaker |
+| `stock.who.someone` | Someone else | Obi foforɔ | Waiting for a Twi speaker |
+| `stock.low.title` | Low stock | Nneɛma a aka kakra | Waiting for a Twi speaker |
+| `stock.low.none` | Nothing is low or out of stock. | Biribiara nnsua na biribiara nsaeɛ. | Waiting for a Twi speaker |
+| `stock.shelf.title` | Check the shelf | Hwɛ dan no so | Waiting for a Twi speaker |
+| `stock.shelf.hint` | These show below zero. Count the shelf, or add stock that arrived. | Yeinom kyerɛ sɛ ɛkɔ ase sene hwee. Kan deɛ ɛwɔ dan no so, anaa fa nneɛma a aba ka ho. | Waiting for a Twi speaker |
+| `stock.shelf.none` | Nothing to check. | Biribiara nni hɔ a ɛsɛ sɛ wohwɛ. | Waiting for a Twi speaker |
+| `stock.shelf.took` | Took it below zero: | Deɛ ɛmaa ɛkɔɔ ase sene hwee: | Waiting for a Twi speaker |
+| `stock.shelf.countNow` | Count now | Kan seesei | Waiting for a Twi speaker |
+| `stock.lowWarning.section` | Low stock warning | Kɔkɔbɔ sɛ aka kakra | Waiting for a Twi speaker |
+| `stock.lowWarning.on` | Warn me when it's low | Bɔ me kɔkɔ sɛ aka kakra a | Waiting for a Twi speaker |
+| `stock.lowWarning.level` | Warn at (in {unit}) | Bɔ kɔkɔ wɔ (wɔ {unit} mu) | Waiting for a Twi speaker |
+| `stock.lowWarning.hint` | Leave it empty to use the shop's level ({qty}). | Gyae no hunu na fa sotɔɔ no deɛ ({qty}). | Waiting for a Twi speaker |
+| `date.day.sun` | Sun | Kwasiada | Waiting for a Twi speaker |
+| `date.day.mon` | Mon | Dwoada | Waiting for a Twi speaker |
+| `date.day.tue` | Tue | Benada | Waiting for a Twi speaker |
+| `date.day.wed` | Wed | Wukuada | Waiting for a Twi speaker |
+| `date.day.thu` | Thu | Yawoada | Waiting for a Twi speaker |
+| `date.day.fri` | Fri | Fiada | Waiting for a Twi speaker |
+| `date.day.sat` | Sat | Memeneda | Waiting for a Twi speaker |
+| `date.month.jan` | Jan | Ɔpɛpɔn | Waiting for a Twi speaker |
+| `date.month.feb` | Feb | Ɔgyefoɔ | Waiting for a Twi speaker |
+| `date.month.mar` | Mar | Ɔbɛnem | Waiting for a Twi speaker |
+| `date.month.apr` | Apr | Oforisuo | Waiting for a Twi speaker |
+| `date.month.may` | May | Kotonimma | Waiting for a Twi speaker |
+| `date.month.jun` | Jun | Ayɛwohomumu | Waiting for a Twi speaker |
+| `date.month.jul` | Jul | Kutawonsa | Waiting for a Twi speaker |
+| `date.month.aug` | Aug | Ɔsanaa | Waiting for a Twi speaker |
+| `date.month.sep` | Sep | Ɛbɔ | Waiting for a Twi speaker |
+| `date.month.oct` | Oct | Ahinime | Waiting for a Twi speaker |
+| `date.month.nov` | Nov | Obubuo | Waiting for a Twi speaker |
+| `date.month.dec` | Dec | Ɔpɛnimma | Waiting for a Twi speaker |
+| (question) | Times: "2:49 pm" | Should Twi screens keep "am"/"pm", or use something else? | Waiting for a Twi speaker |
+
+## FE4: team and phones
+
+### Two owner-only screens
+
+**More → Team** lists the owner first, then everyone else with their phone number, role and status in words: "Hasn't signed in yet", "Waiting for them to accept", "Declined", "Removed". Tapping a person offers only what the server allows: **Change role**, **Reset password** or **Remove** for someone active; **Cancel invitation** for someone invited; **Send again** for someone who declined or was removed. The owner has no buttons: a business has exactly one owner, who can't be changed or removed.
+
+**More → Phones** lists every phone registered for the business: its name and code, whose it is, when it was last seen, and "Active" or "Paused for 15 minutes after failed checks". The phone you're holding says **This phone**. **Remove this phone** is for a lost or stolen phone. Removed phones are under their own heading, **Removed phones**, closed until you open it.
+
+Managers and sales associates don't see these screens; typing their address leads back to More, and the server refuses their team and phone requests anyway.
+
+### These changes need the internet
+
+Adding, removing, resetting and revoking are **server requests**, not records saved on the phone, because they must take effect at once (a removed person loses access on their very next request). So while offline the lists still open (they're the copies the phone pulled last time), but every button is greyed out with **"Needs internet"**. When online, the screens also ask the server for the fresh lists, which add what the pulled copies don't have ("Hasn't signed in yet", last seen); those fresh answers are only shown, never stored. After every change the phone syncs, so its stored lists catch up.
+
+### What removing really does
+
+Removing a person (or a phone) **keeps everything they've already sent**: their sales, stock changes and the rest stay in the shop's records. But their phone is **cleared** of this shop's records the next time it connects, so anything still **unsent** on it is lost. The confirmations say exactly that, so the owner can ask the person to send everything first when that's possible.
+
+### The temporary password is never kept
+
+When the owner adds someone new, or resets a password, the server sends a **temporary password** once. The app shows it large, as plain text (not in a box the browser could offer to save), with "Give this to them in person. It won't be shown again." It lives only in that open sheet: it's never written to the phone's database, localStorage or the browser's history, and it's gone when the sheet closes (a test checks all of this). If it's lost, use Reset password again.
+
+### Browser walk-through (FE4)
+
+Run on 19 Nov 2026 on the laptop at 390px, against the **local** backend only (separate Chrome profiles as the owner's and managers' phones):
+
+| Check | Result |
+|---|---|
+| More shows Team and Phones to the owner; a manager sees neither, and their addresses lead back to More | Passed |
+| Add staff checks the form first; a new person's temporary password is shown once, as text with no input box; it was found **nowhere** in the browser afterwards (localStorage, sessionStorage, history, every IndexedDB database); the team shows "Hasn't signed in yet" (AC7) | Passed |
+| The same number again: "This person is already in your team." under the phone number | Passed |
+| **The new manager signs in on another phone and must choose their own password first** (FE4 Done when, AC8) | Passed |
+| Change role: "Make … a sales associate? It changes on their phone the next time it connects.", then "… is now a sales associate." (AC9) | Passed |
+| Reset password: a confirmation ("signed out on every phone"), then a new temporary password shown once (AC34) | Passed |
+| Phones: this phone is marked; the removal confirmation says what is kept and what is lost; the phone moves under "Removed phones" (collapsed) | Passed |
+| **Removing a phone: on its next sync it's refused (`DEVICE_REVOKED`), clears this shop's records and key, and says "This phone was removed from …"** (FE4 Done when) | Passed (second run, see below) |
+| Remove a person (sent records kept, unsent lost), Send again ("Waiting for them to accept"), Cancel invitation (AC7, AC10) | Passed |
+| **Airplane mode:** the lists still show with "No internet: this list is from the last time you were online"; Add staff and Remove this phone are greyed out with "Needs internet" | Passed |
+| Twi at 360px and 130% text: More, Team, Add staff, Phones | Passed |
+
+**Notes from the run:**
+- In the first run the phone-removal check came **after** a password reset, and a reset signs the person out everywhere: so that phone's next sync got "Your sign-in has ended" (which the server checks first) instead of "phone removed". That's correct; the check was redone in the right order with a new manager, and passed.
+- After its records are cleared, a removed phone still belongs to a person who's still in the team, so the app opens a **new, empty** database for the shop and offers "Register this phone" (a new device with a new code, as `api.md` allows). It was checked to hold no records and no key.
+- The first run's Send again and Twi checks failed because of my test script's timing (a message replaced too quickly; the language switched too soon after going back online), not the app; both passed when run properly.
+
+### Twi to check (FE4)
+
+| Key | English | Draft Twi | Checked |
+|---|---|---|---|
+| `team.title` | Team | Adwumayɛfoɔ | Waiting for a Twi speaker |
+| `team.add` | Add staff | Fa adwumayɛni ka ho | Waiting for a Twi speaker |
+| `team.add.note` | If this number already has an account, they get an invitation instead, and you won't see their account's details. | Sɛ nɔma yi wɔ akawnt dada a, wɔbɛfrɛ wɔn mmom, na worenhunu wɔn akawnt ho nsɛm. | Waiting for a Twi speaker |
+| `team.needsInternet` | Needs internet | Ɛhia intanɛt | Waiting for a Twi speaker |
+| `team.offline` | No internet: this list is from the last time you were online. Changes need internet. | Intanɛt nni hɔ: saa nsɛm yi fi berɛ a wowɔ intanɛt so akyire no. Nsakraeɛ hia intanɛt. | Waiting for a Twi speaker |
+| `team.role.owner` | Owner | Wura | Waiting for a Twi speaker |
+| `team.role.manager` | Manager | Ɔhwɛfoɔ | Waiting for a Twi speaker |
+| `team.role.associate` | Sales associate | Adetɔnfoɔ | Waiting for a Twi speaker |
+| `team.roleLabel` | Role | Dwumadie | Waiting for a Twi speaker |
+| `team.roleHint.manager` | A manager adds products and stock and sees every sale, but never cost prices or profit. | Ɔhwɛfoɔ de nneɛma ka ho na ɔhunu adetɔn biara, nanso ɔnhunu tɔ-boɔ anaa mfasoɔ da. | Waiting for a Twi speaker |
+| `team.roleHint.associate` | A sales associate sells and records repayments, and sees only their own sales. | Adetɔnfoɔ tɔn nneɛma na ɔkyerɛw ɛka a wɔatua, na ɔhunu n'ankasa adetɔn nko ara. | Waiting for a Twi speaker |
+| `team.status.notSignedIn` | Hasn't signed in yet | Ɔnnya mmɛhyɛɛ mu | Waiting for a Twi speaker |
+| `team.status.invited` | Waiting for them to accept | Yɛretwɛn sɛ ɔbɛgye atom | Waiting for a Twi speaker |
+| `team.status.declined` | Declined | Wampene | Waiting for a Twi speaker |
+| `team.status.removed` | Removed | Wɔayi no | Waiting for a Twi speaker |
+| `team.action.role` | Change role | Sesa dwumadie | Waiting for a Twi speaker |
+| `team.action.reset` | Reset password | Ma no password foforɔ | Waiting for a Twi speaker |
+| `team.action.remove` | Remove | Yi no fi mu | Waiting for a Twi speaker |
+| `team.action.cancel` | Cancel invitation | Twa frɛ no mu | Waiting for a Twi speaker |
+| `team.action.sendAgain` | Send again | Frɛ no bio | Waiting for a Twi speaker |
+| `team.confirm.role` | Make {name} a {role}? It changes on their phone the next time it connects. | Ma {name} nyɛ {role}? Ɛbɛsesa wɔ ne fon so berɛ a ɛbɛka intanɛt bio. | Waiting for a Twi speaker |
+| `team.confirm.reset` | Give {name} a new temporary password? They'll be signed out on every phone and must choose their own password when they next sign in. | Ma {name} password foforɔ a ɛyɛ bere tiaa mu deɛ? Wɔbɛyi no afi fon biara so, na ɛsɛ sɛ ɔpaw n'ankasa password berɛ a ɔbɛhyɛ mu bio. | Waiting for a Twi speaker |
+| `team.confirm.remove` | Remove {name}? Everything they've already sent is kept. Anything still unsent on their phone will be lost when it's cleared. | Yi {name} fi mu? Biribiara a wɔde amena dada no bɛtena hɔ. Deɛ wɔmmɛmanee wɔ ne fon so no bɛyera berɛ a wɔbɛpepa no. | Waiting for a Twi speaker |
+| `team.confirm.cancel` | Cancel the invitation to {name}? | Twa frɛ a wɔde kɔmaa {name} no mu? | Waiting for a Twi speaker |
+| `team.done.role` | {name} is now a {role}. | {name} ayɛ {role} seesei. | Waiting for a Twi speaker |
+| `team.done.removed` | {name} was removed. | Wɔayi {name} afi mu. | Waiting for a Twi speaker |
+| `team.done.cancelled` | The invitation to {name} was cancelled. | Wɔatwa frɛ a wɔde kɔmaa {name} no mu. | Waiting for a Twi speaker |
+| `team.done.invited` | Invitation sent to {name}. They'll see it when they next sign in. | Wɔde frɛ akɔma {name}. Ɔbɛhunu berɛ a ɔbɛhyɛ mu bio. | Waiting for a Twi speaker |
+| `team.done.added` | {name} was added. | Wɔde {name} aka ho. | Waiting for a Twi speaker |
+| `team.tempPassword.title` | Temporary password for {name} | {name} password a ɛyɛ bere tiaa mu deɛ | Waiting for a Twi speaker |
+| `team.tempPassword.give` | Give this to them in person. They type it exactly as shown, with the dash. | Fa ma no wɔ w'ankasa anim. Ɔbɛkyerɛw no sɛdeɛ ɛte, ne ntwamu no ka ho. | Waiting for a Twi speaker |
+| `team.tempPassword.once` | It won't be shown again. If it's lost, use Reset password. | Wɔrenkyerɛ bio. Sɛ ɛyera a, fa Ma no password foforɔ. | Waiting for a Twi speaker |
+| `team.tempPassword.next` | At their first sign-in they choose their own password. | Wɔn mfitiaseɛ hyɛmu no, wɔbɛpaw wɔn ankasa password. | Waiting for a Twi speaker |
+| `team.tempPassword.done` | I've noted it | Makyerɛw agu hɔ | Waiting for a Twi speaker |
+| `team.emailNotSent` | The email couldn't be sent. They can send the confirm link again after signing in. | Yɛantumi amena email no. Wɔbɛtumi asan de link no akɔ wɔ hyɛmu akyi. | Waiting for a Twi speaker |
+| `team.field.name` | Their name | Ne din | Waiting for a Twi speaker |
+| `team.field.phone` | Their phone number | Ne fon nɔma | Waiting for a Twi speaker |
+| `team.field.phoneHint` | For example 024 123 4567. They sign in with it. | Sɛ nhwɛsoɔ 024 123 4567. Ɔde bɛhyɛ mu. | Waiting for a Twi speaker |
+| `team.field.email` | Their email | Ne email | Waiting for a Twi speaker |
+| `team.error.name` | Enter their name (up to 60 letters). | Kyerɛw ne din (nkyerɛwdeɛ 60 anaa nea ɛsua). | Waiting for a Twi speaker |
+| `team.error.role` | Choose manager or sales associate. | Paw ɔhwɛfoɔ anaa adetɔnfoɔ. | Waiting for a Twi speaker |
+| `team.error.ALREADY_MEMBER` | This person is already in your team. | Saa onipa yi wɔ wo adwumayɛfoɔ mu dada. | Waiting for a Twi speaker |
+| `team.error.ALREADY_INVITED` | This person has already been invited. | Wɔafrɛ saa onipa yi dada. | Waiting for a Twi speaker |
+| `team.error.EMAIL_TAKEN` | This email already belongs to another account. Leave it empty; they can add an email later. | Email yi yɛ akawnt foforɔ dea dada. Gyae no hunu; ɔbɛtumi de email aka ho akyiri yi. | Waiting for a Twi speaker |
+| `team.error.RESET_NOT_ALLOWED` | This person also works in another shop, so you can't reset their password. They can use Forgot password with their email. | Saa onipa yi yɛ adwuma wɔ sotɔɔ foforɔ nso, enti wontumi mma no password foforɔ. Ɔbɛtumi de n'email ayɛ Wo werɛ afi password. | Waiting for a Twi speaker |
+| `team.error.OWNER_CANNOT_CHANGE` | The owner can't be changed or removed. | Wontumi nsesa wura no anaa nyi no. | Waiting for a Twi speaker |
+| `team.error.MEMBER_REMOVED` | This person is no longer in the team. | Saa onipa yi nni adwumayɛfoɔ no mu bio. | Waiting for a Twi speaker |
+| `team.error.DEVICE_ALREADY_REVOKED` | This phone was already removed. | Wɔayi fon yi dada. | Waiting for a Twi speaker |
+| `phones.title` | Phones | Fon ahodoɔ | Waiting for a Twi speaker |
+| `phones.thisPhone` | This phone | Fon yi | Waiting for a Twi speaker |
+| `phones.state.active` | Active | Ɛreyɛ adwuma | Waiting for a Twi speaker |
+| `phones.state.paused` | Paused for 15 minutes after failed checks | Wɔasi ano simma 15 ɛfiri nhwehwɛmu a antumi akyi | Waiting for a Twi speaker |
+| `phones.state.removed` | Removed | Wɔayi | Waiting for a Twi speaker |
+| `phones.lastSeen` | Last seen {when} | Wɔhunuu no {when} | Waiting for a Twi speaker |
+| `phones.today` | today | ɛnnɛ | Waiting for a Twi speaker |
+| `phones.notSeen` | Not seen yet | Wɔnhunuu no da | Waiting for a Twi speaker |
+| `phones.remove` | Remove this phone | Yi fon yi fi mu | Waiting for a Twi speaker |
+| `phones.confirm` | Remove {name}? Records it has already sent are kept; anything still unsent on it will be lost. Use this if a phone is lost or stolen. | Yi {name} fi mu? Deɛ ɛde amena dada no bɛtena hɔ; deɛ ɛmmɛmanee wɔ so no bɛyera. Fa yei di dwuma sɛ fon ayera anaa wɔawia a. | Waiting for a Twi speaker |
+| `phones.confirmMine` | This is the phone you're holding. It will clear this shop's records from itself the next time it syncs. | Yei ne fon a wokura no. Ɛbɛpepa sotɔɔ yi nsɛm afi ne so berɛ a ɛbɛmena nsɛm bio. | Waiting for a Twi speaker |
+| `phones.done` | {name} was removed. It will be cleared the next time it connects. | Wɔayi {name}. Wɔbɛpepa no berɛ a ɛbɛka intanɛt bio. | Waiting for a Twi speaker |
+| `phones.removedHeading` | Removed phones ({n}) | Fon a wɔayi ({n}) | Waiting for a Twi speaker |
+
+### FE4 follow-up (21 Nov 2026)
+
+To match `design.md` §7.5: each person on the Team screen has a round avatar with their initials and, when active, how many phones they use ("Team · 3 people" above the list), and **"This phone" has no Remove** (a lost phone is removed from another phone).
+
+## FE7: selling (part A)
+
+FE7 is built in two halves (decided 21 Nov 2026). **Part A**: choosing items, prices, paying in cash or MoMo, the confirmation, saving with a receipt number, and the "Sale saved" screen. **Part B**: customers and credit (with credit limits), sending receipts, today's sales list and details, and an unfinished sale surviving the app being closed.
+
+### The sale rule: exactly the server's numbers
+
+Every number on a sale is worked out with **api.md's sale rule**, in whole pesewas: the set price (retail, or wholesale, from the size's own price or the product's), each line's total (`quantity × price`, and for half yards rounded to the nearest pesewa, halves up), the subtotal, what's paid, what's left on credit. The server works everything out again and refuses a sale whose numbers differ, so the app tests its copy against **the same shared examples** the server uses, read from `docs/api.md` (half a yard at GH₵ 15.05 is GH₵ 7.53, shown before confirming). The phone never sends a cost price.
+
+Each line also names **which price it used**: the version of the product (and size) the phone was showing, or, if this phone changed that price and the change isn't sent yet, that change's ID. That's how the server knows the seller wasn't wrong when the owner changed a price on another phone at the same moment ("Older price used").
+
+### Receipt numbers and saving
+
+A receipt number is **this phone's code and its own counter**: K7M-0001, K7M-0002… The counter is read and increased **inside the same transaction** as the sale, so two sales saved at the same instant can never share a number, and a number is never reused. A phone that isn't registered has no code, so it can't make receipt numbers: Sell says "Register this phone to sell (needs internet once)".
+
+Confirming saves, in one transaction: the sale (its lines and payments inside it, with copies of each product's name, size and unit, so an old receipt never changes when a product is renamed), one stock movement per line (with the line's own ID, so the copy pulled later replaces it), the new stock levels, and the outbox operation. It works in airplane mode, and says "Saved on this phone · sends when online" until sent. If the server ever refuses a sale, the sale is marked "Not accepted" and its stock movements stop counting, so the stock comes back; it's in "Needs attention".
+
+A sale is **permanent**: there is no edit or delete anywhere, on any screen or in any code. Mistakes are fixed with returns and exchanges (FE9).
+
+### The screens
+
+- **Sell:** Retail / Wholesale; "Find a product"; "Most sold this week" (from this phone's sales of the last 7 days); product cards. Tapping a size adds it with **quantity 1**; only yard products ask how many (half yards). Stock at 0 never blocks a sale: "Stock shows 0: tell the manager".
+- **Review:** − / + or typed quantities; **Change price** with the set price still shown and a required note (Bargained, Regular customer, Damaged item, Bulk buyer, or your own words); "Below the wholesale price" in words. Payment offers **only the methods the business has switched on**; cash shows "Received … · Change …"; cash and MoMo together must add up exactly.
+- **Confirm:** every line, the total and the payment, "A confirmed sale can't be changed.", **Back** and **Confirm sale**.
+- **Sale saved:** the receipt in the one line format of `design.md` (business name and shop phone, number and time, lines, total, payment, receipt note, "Served by …") and **New sale**.
+
+### Browser walk-through (FE7 part A)
+
+Run on 23 Nov 2026 on the laptop at 390px, against the **local** backend only, as the owner:
+
+| Check | Result |
+|---|---|
+| A cash sale: product, size (added with quantity 1), Review, Cash, the confirmation ("A confirmed sale can't be changed.", Back, Confirm sale), "Sale saved: KBC-0001" with the receipt (AC2, AC12, AC18–AC20). About 5 seconds on the laptop; **the 15-second check is on a real phone** | Passed |
+| "Sale saved" has New sale and no Edit or Delete anywhere (AC20, AC23) | Passed |
+| Two sales in a row: KBC-0001 then KBC-0002; stock went down at once (AC19) | Passed |
+| Changed price: a note is required (quick note "Bargained"), "Below the wholesale price"; 2 × GH₵ 90.00 = GH₵ 180.00; cash and MoMo must add up (100 + 50 refused, 100 + 80 accepted); "Received GH₵ 200.00 · Change GH₵ 100.00" (AC8–AC10, AC13, AC14) | Passed |
+| Half a yard of lace at GH₵ 15.05 shows the rounded **GH₵ 7.53** before confirming; the receipt says "0.5 yards × GH₵ 15.05" (sale rule, AC38) | Passed |
+| Wholesale shows the wholesale prices on the cards (AC7) | Passed |
+| **Airplane mode** (app already open): saved at once with "Saved on this phone · sends when online", sent when back online, and the note goes away (AC19) | Passed |
+| The server accepted **every** sale: no "Needs attention" (so its totals matched the app's exactly) | Passed |
+| Twi at 360px and 130% text: Sell, Review, the confirmation, Sale saved | Passed |
+
+**Notes from the run:** the first tries of three checks failed because of my test script (it tapped sizes and the + button by the wrong text, and switched to airplane mode before the page had loaded, which only a real offline app can do); they passed once the script was fixed. The Twi screenshots showed the receipt number breaking at its hyphen ("KBC-" / "0004"); the heading now keeps it on one line.
+
+### Twi to check (FE7)
+
+| Key | English | Draft Twi | Checked |
+|---|---|---|---|
+| `sell.registerFirst` | Register this phone to sell (needs internet once). | Kyerɛw fon yi din na woatumi atɔn (ɛhia intanɛt prɛko pɛ). | Waiting for a Twi speaker |
+| `sell.priceType` | Price | Boɔ | Waiting for a Twi speaker |
+| `sell.priceType.retail` | Retail | Ketewa-tɔn | Waiting for a Twi speaker |
+| `sell.priceType.wholesale` | Wholesale | Akesee-tɔn | Waiting for a Twi speaker |
+| `sell.stockZero` | Stock shows 0: tell the manager. | Nneɛma no kyerɛ 0: ka kyerɛ ɔhwɛfoɔ no. | Waiting for a Twi speaker |
+| `sell.added` | Added {name}. | Wɔde {name} aka ho. | Waiting for a Twi speaker |
+| `sell.inSale` | {qty} in sale | {qty} wɔ adetɔn no mu | Waiting for a Twi speaker |
+| `sell.items.one` | {count} item | Adeɛ {count} | Waiting for a Twi speaker |
+| `sell.items.other` | {count} items | Nneɛma {count} | Waiting for a Twi speaker |
+| `sell.review` | Review sale | Hwɛ adetɔn no | Waiting for a Twi speaker |
+| `sell.mostSold` | Most sold this week | Deɛ wɔatɔn pii nnawɔtwe yi | Waiting for a Twi speaker |
+| `sell.allProducts` | All products | Nneɛma nyinaa | Waiting for a Twi speaker |
+| `sell.addToSale` | Add to sale | Fa ka adetɔn no ho | Waiting for a Twi speaker |
+| `sell.less` | Less | Te so | Waiting for a Twi speaker |
+| `sell.more` | More | Fa ka so | Waiting for a Twi speaker |
+| `sell.howManyYards` | How many yards? | Yaad sɛn? | Waiting for a Twi speaker |
+| `sell.reviewTitle` | Review sale | Hwɛ adetɔn no | Waiting for a Twi speaker |
+| `sell.backToSell` | Back to Sell | San kɔ Tɔn | Waiting for a Twi speaker |
+| `sell.nothingYet` | Nothing in the sale yet. | Biribiara nni adetɔn no mu. | Waiting for a Twi speaker |
+| `sell.total` | Total | Ne nyinaa | Waiting for a Twi speaker |
+| `sell.continue` | Continue | Toa so | Waiting for a Twi speaker |
+| `sell.agreedAndSet` | {agreed} each · set price {set} | {agreed} baako biara · boɔ a wɔahyɛ {set} | Waiting for a Twi speaker |
+| `sell.eachPrice` | {price} each | {price} baako biara | Waiting for a Twi speaker |
+| `sell.belowWholesale` | Below the wholesale price. | Ɛwɔ akesee-tɔn boɔ ase. | Waiting for a Twi speaker |
+| `sell.changePrice` | Change price | Sesa boɔ | Waiting for a Twi speaker |
+| `sell.removeLine` | Remove | Yi fi mu | Waiting for a Twi speaker |
+| `sell.payment` | Payment | Sika tua | Waiting for a Twi speaker |
+| `sell.howPaid` | How did they pay? | Ɔde dɛn na ɛtuaeɛ? | Waiting for a Twi speaker |
+| `sell.received` | Cash received | Sika a wɔde maeɛ | Waiting for a Twi speaker |
+| `sell.change` | Received {received} · Change {change} | Wɔde maeɛ {received} · Nsesa {change} | Waiting for a Twi speaker |
+| `sell.confirmTitle` | Confirm the sale | Si adetɔn no so dua | Waiting for a Twi speaker |
+| `sell.confirmSale` | Confirm sale | Si so dua | Waiting for a Twi speaker |
+| `sell.cantChange` | A confirmed sale can't be changed. | Wontumi nsesa adetɔn a wɔasi so dua. | Waiting for a Twi speaker |
+| `sell.quantity` | Quantity of {name} | {name} dodoɔ | Waiting for a Twi speaker |
+| `sell.changePriceFor` | Price of {name} | {name} boɔ | Waiting for a Twi speaker |
+| `sell.setPrice` | Set price: {price} | Boɔ a wɔahyɛ: {price} | Waiting for a Twi speaker |
+| `sell.agreedPrice` | Agreed price | Boɔ a mo apene so | Waiting for a Twi speaker |
+| `sell.agreedHint` | Leave empty to use the set price. | Gyae no hunu na fa boɔ a wɔahyɛ no. | Waiting for a Twi speaker |
+| `sell.noteLabel` | Why is the price different? | Adɛn nti na boɔ no yɛ soronko? | Waiting for a Twi speaker |
+| `sell.note.bargained` | Bargained | Wɔto boɔ | Waiting for a Twi speaker |
+| `sell.note.regular` | Regular customer | Daa adetɔfoɔ | Waiting for a Twi speaker |
+| `sell.note.damaged` | Damaged item | Adeɛ a asɛe | Waiting for a Twi speaker |
+| `sell.note.bulk` | Bulk buyer | Ɔtɔ pii | Waiting for a Twi speaker |
+| `sell.note.own` | Type my own | Kyerɛw me deɛ | Waiting for a Twi speaker |
+| `sell.note.ownLabel` | Your note | Wo nsɛm | Waiting for a Twi speaker |
+| `sell.error.quantity` | Check the quantity. | Hwɛ dodoɔ no yie. | Waiting for a Twi speaker |
+| `sell.error.noteNeeded` | Choose or type a note for the changed price. | Paw anaa kyerɛw nsɛm ma boɔ a wɔasesa no. | Waiting for a Twi speaker |
+| `sell.error.bothAmounts` | Type both amounts. | Kyerɛw sika abien no nyinaa. | Waiting for a Twi speaker |
+| `sell.error.mustAddUp` | The two amounts must add up to the total. | Sika abien no bom ɛsɛ sɛ ɛyɛ ne nyinaa. | Waiting for a Twi speaker |
+| `sell.error.choosePayment` | Choose how they paid. | Paw ɔkwan a wɔfaa so tuaeɛ. | Waiting for a Twi speaker |
+| `sell.receipt` | Receipt | Krataa | Waiting for a Twi speaker |
+| `sell.stillOwed` | Still owed | Ɛka a aka | Waiting for a Twi speaker |
+| `sell.servedBy` | Served by {name} | {name} na ɔsom wo | Waiting for a Twi speaker |
+| `sell.newSale` | New sale | Adetɔn foforɔ | Waiting for a Twi speaker |
+| `sell.saved` | Sale saved: {receipt} | Wɔakora adetɔn no: {receipt} | Waiting for a Twi speaker |
+| `sell.savedOffline` | Saved on this phone · sends when online | Wɔakora wɔ fon yi so · ɛbɛkɔ berɛ a intanɛt wɔ hɔ | Waiting for a Twi speaker |
+| `payment.cash` | Cash | Sika | Waiting for a Twi speaker |
+| `payment.both` | Cash and MoMo | Sika ne MoMo | Waiting for a Twi speaker |
+
+## FE7: selling (part B)
+
+### Customers and credit
+
+Any part of a sale on **Credit** or **Part-paid** needs a customer; for cash or MoMo a customer is optional. The customer is chosen (search by name or phone number) or **added without leaving the sale** (a name and an optional phone number). A new customer isn't saved on its own: it's saved **with the sale, in the same transaction, just before it**, so the server always has the customer before the sale names them.
+
+**What a customer owes always comes from the server** (the phone never adds up a balance: associates don't even have everyone's sales). The phone shows the server's figure plus its own sales that haven't been sent yet, labelled **"Updating…"** until they are.
+
+**Credit limit:** if the sale would take the customer over their limit, the screen says so in words ("This takes Esi to GH₵ 480.00, over the limit of GH₵ 300.00."). A **sales associate can't continue** on credit (they can sell for cash or MoMo, or call the manager); the **owner or a manager can**, and the server flags that sale "Over credit limit" for the owner.
+
+### Sending the receipt
+
+**Send receipt on WhatsApp** (and **Send by SMS**) opens the app with the receipt written out, in the **customer's language** (or the business's default language for a sale without a customer). With no saved number, the person types one; it's used for that message only. The person taps Send in WhatsApp themselves: the app never sends anything on its own.
+
+### The sales list and an unfinished sale
+
+**Sales** (on Sell) lists a day's sales (earlier days with the arrows): receipt number, time, how it was paid or "On credit", the customer, who recorded it, and "Not sent yet" until sent. A sales associate's phone only has their own sales, so that's all they see. Opening a sale shows its receipt, the customer and its **flags** in words (only the ones the server lets this person see), and Send receipt again. Still no edit or delete anywhere.
+
+A sale being built is kept on the phone as you go, so if the app is closed in the middle, it's still there next time ("Your unfinished sale is still here.", with **Start again**). It's cleared when the sale is saved or cancelled, and it's never sent anywhere.
+
+### Browser walk-through (FE7 part B)
+
+Run on 23 Nov 2026 on the laptop at 390px, against the **local** backend only, as the owner and a sales associate:
+
+| Check | Result |
+|---|---|
+| Credit without a customer is refused in words; a new customer is added in the sale and saved just **before** the sale (outbox: customer, then sale); the confirmation shows "On credit" and the customer (AC15) | Passed |
+| The customer shows the server's figure (owes GH₵ 240.00), and with an unsent credit sale GH₵ 360.00 with "Updating…" (AC19) | Passed |
+| Over the limit: the owner sees "This takes … to GH₵ 480.00, over the limit of GH₵ 300.00.", continues, and the sale later shows **"Over credit limit"** (AC16, AC25) | Passed |
+| A **sales associate** over the limit is stopped: "… Sell for cash or MoMo instead, or call the manager." (AC16) | Passed |
+| Part-paid: GH₵ 50.00 cash now, GH₵ 70.00 on credit (AC12) | Passed |
+| Send receipt on WhatsApp opens to the customer's own number with the receipt (number, lines, total, paid, still owed); a sale without a customer asks for a number (AC21) | Passed |
+| Sales list: each sale with number, time, "On credit", customer and who; details with the flags, no Edit or Delete (AC23–AC25) | Passed |
+| A sales associate's list holds only their own sales (none, though the owner made several) (AC24) | Passed |
+| An unfinished sale comes back after the app is closed; Start again clears it | Passed |
+| The server accepted every sale and customer: nothing in "Needs attention" | Passed |
+| Twi at 360px and 130% text: sales list, sale details | Passed |
+
+**Notes from the run:** the first try failed from its very first step: the set-up product wasn't saved straight after signing in (a timing problem in my test script; the same steps saved it fine by hand), so nothing after it had anything to sell. The script now waits for the first sync and stops at once if the set-up fails. On the second try three checks failed because of the script (airplane mode switched on before the page had loaded; the wrong "Cash" button tapped; WhatsApp's own redirect not accepted) and passed once those were fixed, on the same registered phone (another full run would have gone over the 5-registrations-an-hour limit).
+
+### FE7 Done when
+
+| Item | Status |
+|---|---|
+| A regular cash sale in **under 15 seconds** from opening Sell to saved | About 5 seconds on the laptop. **On a low-cost Android phone: waiting for me** |
+| A confirmed sale has no edit or delete option anywhere | Passed (no such button on any screen, and no code that could) |
+| Two sales saved quickly have different receipt numbers | Passed (in the tests, two at the same instant; in the browser, one after the other) |
+| The FE3.5 two-phone cases again, with sales | Passed on the laptop (below); **on real phones: waiting for me** |
+
+### Twi to check (FE7 part B)
+
+| Key | English | Draft Twi | Checked |
+|---|---|---|---|
+| `payment.credit` | Credit | Ɛka | Waiting for a Twi speaker |
+| `payment.part` | Part-paid | Watua bi | Waiting for a Twi speaker |
+| `sell.partHow` | How is the part paid now? | Ɔde dɛn na ɛretua deɛ ɛretua seesei? | Waiting for a Twi speaker |
+| `sell.partNow` | Paid now | Deɛ wɔatua seesei | Waiting for a Twi speaker |
+| `sell.restOnCredit` | {amount} on credit | {amount} yɛ ɛka | Waiting for a Twi speaker |
+| `sell.onCredit` | On credit | Ɛka | Waiting for a Twi speaker |
+| `sell.error.partMethod` | Choose how the part now is paid. | Paw ɔkwan a wɔde retua deɛ ɛretua seesei. | Waiting for a Twi speaker |
+| `sell.error.partAmount` | Type an amount above 0 and less than the total. | Kyerɛw sika a ɛboro 0 na ɛsua ne nyinaa. | Waiting for a Twi speaker |
+| `sell.error.needCustomer` | Choose a customer for the part on credit. | Paw adetɔfoɔ ma ɛka no. | Waiting for a Twi speaker |
+| `sell.overLimit` | This takes {name} to {balance}, over the limit of {limit}. | Yei de {name} kɔ {balance}, ɛboro ne hyeɛ {limit} so. | Waiting for a Twi speaker |
+| `sell.overLimitStop` | Sell for cash or MoMo instead, or call the manager. | Tɔn no sika anaa MoMo mmom, anaa frɛ ɔhwɛfoɔ no. | Waiting for a Twi speaker |
+| `sell.customer.title` | Customer | Adetɔfoɔ | Waiting for a Twi speaker |
+| `sell.customer.optional` | Customer (optional) | Adetɔfoɔ (ɛho nhia) | Waiting for a Twi speaker |
+| `sell.customer.choose` | Choose a customer | Paw adetɔfoɔ | Waiting for a Twi speaker |
+| `sell.customer.change` | Change customer | Sesa adetɔfoɔ | Waiting for a Twi speaker |
+| `sell.customer.find` | Find a customer | Hwehwɛ adetɔfoɔ | Waiting for a Twi speaker |
+| `sell.customer.addNew` | Add a new customer | Fa adetɔfoɔ foforɔ ka ho | Waiting for a Twi speaker |
+| `sell.customer.name` | Customer name | Adetɔfoɔ din | Waiting for a Twi speaker |
+| `sell.customer.phone` | Phone number | Fon nɔma | Waiting for a Twi speaker |
+| `sell.customer.useNew` | Use this customer | Fa adetɔfoɔ yi | Waiting for a Twi speaker |
+| `sell.customer.nameError` | Enter a name (up to 80 letters). | Kyerɛw din (nkyerɛwdeɛ 80 anaa nea ɛsua). | Waiting for a Twi speaker |
+| `sell.customer.owes` | Owes {amount} | Ɔde {amount} ka | Waiting for a Twi speaker |
+| `sell.customer.inCredit` | In credit {amount} | Ɔwɔ {amount} wɔ ne so | Waiting for a Twi speaker |
+| `sell.customer.updating` | Updating… | Ɛresesa… | Waiting for a Twi speaker |
+| `sell.customer.none` | No customer found. | Yɛanhunu adetɔfoɔ biara. | Waiting for a Twi speaker |
+| `sell.customer.new` | New: not sent yet | Foforɔ: wɔmmɛmanee | Waiting for a Twi speaker |
+| `sell.customer.forName` | Customer: {name} | Adetɔfoɔ: {name} | Waiting for a Twi speaker |
+| `sell.sendWhatsApp` | Send receipt on WhatsApp | Fa krataa no fa WhatsApp so | Waiting for a Twi speaker |
+| `sell.sendSms` | Send by SMS | Fa SMS so | Waiting for a Twi speaker |
+| `sell.whichNumber` | Which number? | Nɔma bɛn? | Waiting for a Twi speaker |
+| `sell.openToSend` | Open to send | Bue na fa kɔ | Waiting for a Twi speaker |
+| `sell.numberHint` | For example 024 123 4567. It isn't saved. | Sɛ nhwɛsoɔ 024 123 4567. Wɔnkora so. | Waiting for a Twi speaker |
+| `sell.startAgain` | Start again | Fi ase bio | Waiting for a Twi speaker |
+| `sell.restored` | Your unfinished sale is still here. | Adetɔn a wonwieeɛ no da so wɔ ha. | Waiting for a Twi speaker |
+| `receipt.number` | Receipt {receipt} | Krataa {receipt} | Waiting for a Twi speaker |
+| `receipt.total` | Total: {amount} | Ne nyinaa: {amount} | Waiting for a Twi speaker |
+| `receipt.paid` | Paid ({method}): {amount} | Wɔatua ({method}): {amount} | Waiting for a Twi speaker |
+| `receipt.owed` | Still owed: {amount} | Ɛka a aka: {amount} | Waiting for a Twi speaker |
+| `sales.title` | Sales | Adetɔn | Waiting for a Twi speaker |
+| `sales.today` | Today | Ɛnnɛ | Waiting for a Twi speaker |
+| `sales.dayBefore` | Day before | Ɛda a atwam | Waiting for a Twi speaker |
+| `sales.dayAfter` | Day after | Ɛda a ɛdi hɔ | Waiting for a Twi speaker |
+| `sales.count.one` | {count} sale | Adetɔn {count} | Waiting for a Twi speaker |
+| `sales.count.other` | {count} sales | Adetɔn {count} | Waiting for a Twi speaker |
+| `sales.none` | No sales on this day. | Adetɔn biara nni saa da yi. | Waiting for a Twi speaker |
+| `sales.onCredit` | On credit | Ɛka | Waiting for a Twi speaker |
+| `sales.details` | Sale | Adetɔn | Waiting for a Twi speaker |
+| `sale.flag.belowZeroOnArrival` | Stock was below zero when this arrived | Na nneɛma no akɔ ase sene hwee berɛ a yei baeɛ | Waiting for a Twi speaker |
+| `sale.flag.clockSkew` | The phone's clock looked wrong | Na ɛte sɛ fon no dɔn nyɛ pɛ | Waiting for a Twi speaker |
+| `sale.flag.overCreditLimit` | Over credit limit | Ɛboro ɛka hyeɛ so | Waiting for a Twi speaker |
+| `sale.flag.afterDayClose` | Arrived after the day was closed | Ɛbaa wɔ da no to mu akyi | Waiting for a Twi speaker |
+| `sale.flag.belowCost` | Sold below cost | Wɔtɔn no tɔ-boɔ ase | Waiting for a Twi speaker |
+| `sale.flag.olderPrice` | Older price used | Wɔde boɔ dada no dii dwuma | Waiting for a Twi speaker |
+| `sale.flag.roundedLine` | A half-yard price was rounded | Wɔbɔɔ yaad fa boɔ no mu | Waiting for a Twi speaker |
+| `sale.flag.methodDisabled` | Paid with a method that was switched off | Wɔtuaa no ɔkwan a wɔato mu so | Waiting for a Twi speaker |
+| `op.sale.create` | Sale | Adetɔn | Waiting for a Twi speaker |
+| `op.sale.create.which` | Sale {receipt}, {amount} | Adetɔn {receipt}, {amount} | Waiting for a Twi speaker |
+| `op.customer.upsert` | Customer | Adetɔfoɔ | Waiting for a Twi speaker |
+| `op.stockCount.create` | Stock count | Nneɛma akontaa | Waiting for a Twi speaker |
+| `errors.code.RECEIPT_NUMBER_TAKEN` | This receipt number was already used. | Wɔde krataa nɔma yi adi dwuma dada. | Waiting for a Twi speaker |
+| `errors.code.SALE_TOTALS_MISMATCH` | The sale's totals didn't match the server's. | Adetɔn no nyinaa ne server no deɛ ansɛ. | Waiting for a Twi speaker |
+| `errors.code.UNKNOWN_PRICE_VERSION` | The price it used never reached the server. Fix the price change first. | Boɔ a ɛde dii dwuma no anduru server no so. Siesie boɔ nsakraeɛ no kane. | Waiting for a Twi speaker |
+
+### FE3.5 again, with sales (23 Nov 2026)
+
+CLAUDE.md asks for the two-phone cases to be repeated after FE7. Rehearsed on the laptop with two Chrome profiles as two **owner** phones (A and B), against the **local** backend only, with an item that had 2 pieces in stock:
+
+| Case | Result |
+|---|---|
+| Both phones in airplane mode; A sells 1 and B sells 2 of the same 2 pieces; then both reconnect. **Every sale is on both phones exactly once** (receipt numbers from two different phone codes), stock is **−1 on both**, "Check the shelf" lists the item, and the sale that arrived last is flagged "Stock was below zero when this arrived" | Passed |
+| A makes 3 sales offline; the network is cut while they're being sent; then reconnected. **Nothing lost or doubled**: the same 6 sales on both phones, A's outbox empty | Passed |
+| The app is closed at the very moment a sale is confirmed. The sale is **whole or not there at all** (here: not there), never a sale without its stock movement or its outbox operation; everything else is sent afterwards | Passed |
+| Nothing went to "Needs attention" on either phone: the server accepted every sale | Passed |
+
+**Notes from the run:** the first two tries reported failures because my test script's "sync now" never actually ran (a mistake in the script made the browser refuse it); the phones still came together a little later through the app's own automatic sync (checked: the same 6 sales on both, stock agreeing). With the script fixed, every case passed within the run. The app-update case wasn't repeated: FE7 didn't change the phone's database version, and it passed in FE3.5.
+
+### Checks for two real phones (after FE7)
+
+1. **Before you start:** both phones signed in as the owner of the test shop, both synced; an item with **2** in stock.
+2. Both phones in **airplane mode**. Phone 1 sells 1, phone 2 sells 2 of that item.
+3. Turn airplane mode off on both and wait for **"All sent"** on both (pull down or open Sync status → Sync now if needed).
+4. On **both** phones: **Sell → Sales** shows the same three sales, once each; the item shows **"Below zero: check the shelf"**; **Stock → Check the shelf** lists it.
+5. On one phone, make 3 sales offline, turn airplane mode **off and straight back on** while it says "Sending…", then off again: the same sales on both phones, none twice.
+6. Write the results here (passed, or what you saw).
+
+## FE8: customers and debts (part A)
+
+FE8 is built in two halves (decided 25 Nov 2026). **Part A**: storing the server's new debt records, customers (list, add, edit, page), balances, and repayments with their receipts and corrections. **Part B**: Who owes, the customer's full history, write-offs, debts brought forward, Remind today and pausing reminders, and Send balance.
+
+### First: never stop pulling
+
+Before FE8 the phone didn't know the server's `repayment`, `debtWriteOff`, `openingDebt` and `reminder` rows, so the moment anyone recorded a repayment, every phone in that shop would have stopped pulling ("Update the app"). The phone now stores all four (the local database's **version 5** adds tables for write-offs and reminders; nothing else changes, and nothing waiting to be sent is touched).
+
+### Balances: always the server's, plus this phone's unsent records
+
+The phone **never adds up a balance**. It shows the server's figure for each customer, with this phone's own records that haven't been sent yet laid on top (a credit sale adds, a repayment takes off, a reversal undoes its original), labelled **"Updating…"** until they're sent. "Owes GH₵ 120.00" and "In credit GH₵ 30.00" ("The shop owes Ama GH₵ 30.00.") are always in words.
+
+### Repayments
+
+Anyone can record a repayment: an amount (**Pays everything** fills in what's owed), Cash or MoMo (only the methods the business uses), and an optional note such as a MoMo reference. The confirmation uses the customer's **name**, never "she": "Ama pays GH₵ 50.00 by MoMo. Ama will then owe GH₵ 70.00."
+
+**More than owed is never blocked** (decided 25 Nov 2026): two phones might each take money offline, and refusing money that was really received would make the cash count wrong. The confirmation warns ("This phone shows Ama owes GH₵ 120.00. Record GH₵ 150.00 anyway? The extra GH₵ 30.00 becomes credit."), and once confirmed it's saved; the server saves it too and marks it **"More than was owed"** for the owner and managers.
+
+A repayment is **permanent** and gets a receipt number from the **same counter as sales** (K7M-0042, K7M-0043…), taken in the same transaction as the repayment. **Send receipt** opens WhatsApp or SMS with the receipt in the **customer's** language.
+
+**A wrong repayment** is never edited: the owner or a manager **reverses** it in full with a reason (its own receipt number, "Reversal of K7M-0043"), the original stays visible marked **"Corrected"** with the reason, and the app offers **Record the right amount**. A reversal can't itself be reversed, and nothing can be reversed twice.
+
+### Customers
+
+Anyone can add a customer: a name, an optional phone number (checked: "Enter a valid mobile number…"), and **their language** for receipts and messages. If another customer already has that number: "Ama Mensah already has this number." with **Open Ama Mensah** or **Save anyway** (families share phones); the server checks too and its warning shows on the page. Only the owner and managers can edit; only the **owner** sets the credit limit ("No limit" or an amount); a customer can be hidden only when nothing is owed either way.
+
+### Browser walk-through (FE8 part A)
+
+| Check | Result |
+|---|---|
+| The part A walk-through (add, same number, repayment and receipt, more than owed, reverse, limit, airplane mode, associate, Twi) | Waiting: the local backend wasn't running |
+
+### Twi to check (FE8 part A)
+
+| Key | English | Draft Twi | Checked |
+|---|---|---|---|
+| `customers.add` | Add customer | Fa adetɔfoɔ ka ho | Waiting for a Twi speaker |
+| `customers.edit` | Edit customer | Sesa adetɔfoɔ | Waiting for a Twi speaker |
+| `customers.open` | Open {name} | Bue {name} | Waiting for a Twi speaker |
+| `customers.saveAnyway` | Save anyway | Kora so ara | Waiting for a Twi speaker |
+| `customers.samePhone` | {name} already has this number. | {name} wɔ nɔma yi dada. | Waiting for a Twi speaker |
+| `customers.serverSamePhone` | Another customer has the same phone number. Check it's not the same person. | Adetɔfoɔ foforɔ wɔ fon nɔma koro no ara. Hwɛ sɛ ɛnyɛ onipa koro no ara. | Waiting for a Twi speaker |
+| `customers.language` | Their language | Ne kasa | Waiting for a Twi speaker |
+| `customers.languageHint` | Receipts and messages to this customer use this language. | Krataa ne nkra a wɔde kɔma adetɔfoɔ yi de saa kasa yi. | Waiting for a Twi speaker |
+| `customers.limit` | Credit limit | Ɛka hyeɛ | Waiting for a Twi speaker |
+| `customers.noLimit` | No limit | Hyeɛ biara nni hɔ | Waiting for a Twi speaker |
+| `customers.limitField` | Limit | Hyeɛ | Waiting for a Twi speaker |
+| `customers.limitNone` | No credit limit | Ɛka hyeɛ biara nni hɔ | Waiting for a Twi speaker |
+| `customers.limitIs` | Limit {amount} | Hyeɛ {amount} | Waiting for a Twi speaker |
+| `customers.hide` | Hide this customer from lists | Fa adetɔfoɔ yi sie fi nhyehyɛeɛ mu | Waiting for a Twi speaker |
+| `customers.hidden` | Hidden | Wɔde asie | Waiting for a Twi speaker |
+| `customers.shopOwes` | The shop owes {name} {amount}. | Sotɔɔ no de {name} {amount} ka. | Waiting for a Twi speaker |
+| `customers.error.owes` | {name} still owes {amount}, so can't be hidden. | {name} da so de {amount} ka, enti wontumi mfa no nsie. | Waiting for a Twi speaker |
+| `customers.error.inCredit` | The shop still owes {name} {amount}, so they can't be hidden. | Sotɔɔ no da so de {name} {amount} ka, enti wontumi mfa no nsie. | Waiting for a Twi speaker |
+| `repay.record` | Record a repayment | Kyerɛw ɛka a wɔatua | Waiting for a Twi speaker |
+| `repay.recordRight` | Record the right amount | Kyerɛw sika a ɛyɛ pɛ no | Waiting for a Twi speaker |
+| `repay.title` | Repayment | Ɛka tua | Waiting for a Twi speaker |
+| `repay.list` | Repayments | Ɛka a wɔatua | Waiting for a Twi speaker |
+| `repay.none` | No repayments on this phone yet. | Ɛka tua biara nni fon yi so. | Waiting for a Twi speaker |
+| `repay.reversalOf` | Reversal of {receipt} | {receipt} a wɔatwa mu | Waiting for a Twi speaker |
+| `repay.reason` | Reason: {reason} | Deɛ enti: {reason} | Waiting for a Twi speaker |
+| `repay.flag.overpaid` | More than was owed: the customer is in credit | Ɛboro ɛka no so: adetɔfoɔ no wɔ sika wɔ sotɔɔ no so | Waiting for a Twi speaker |
+| `repay.corrected` | Corrected | Wɔasiesie | Waiting for a Twi speaker |
+| `repay.reverse` | Reverse | Twa mu | Waiting for a Twi speaker |
+| `repay.reverse.note` | The original stays visible, marked "Corrected". | Nea edi kan no bɛda adi, na wɔakyerɛw so "Wɔasiesie". | Waiting for a Twi speaker |
+| `repay.reverse.confirm` | Cancel the whole repayment {receipt} of {amount} from {name}? You can then record the right amount. | Twa ɛka tua {receipt} a ɛyɛ {amount} a {name} tuaeɛ no nyinaa mu? Afei wobɛtumi akyerɛw sika a ɛyɛ pɛ no. | Waiting for a Twi speaker |
+| `repay.reverse.reasonLabel` | Why? | Adɛn? | Waiting for a Twi speaker |
+| `repay.reverse.reasonError` | Write why (up to 200 letters). | Kyerɛw deɛ enti (nkyerɛwdeɛ 200 anaa nea ɛsua). | Waiting for a Twi speaker |
+| `repay.reverse.done` | Reversal {receipt} saved: {original} is cancelled. | Wɔakora {receipt}: wɔatwa {original} mu. | Waiting for a Twi speaker |
+| `repay.owesNow` | {name} owes {amount}. | {name} de {amount} ka. | Waiting for a Twi speaker |
+| `repay.owesNothing` | {name} owes nothing. | {name} nni ɛka biara. | Waiting for a Twi speaker |
+| `repay.amount` | Amount paid | Sika a wɔatua | Waiting for a Twi speaker |
+| `repay.everything` | Pays everything | Ɔtua ne nyinaa | Waiting for a Twi speaker |
+| `repay.noteHint` | Optional, for example a MoMo reference. | Ɛho nhia, sɛ nhwɛsoɔ MoMo nɔma. | Waiting for a Twi speaker |
+| `repay.error.amount` | Enter an amount above 0. | Kyerɛw sika a ɛboro 0. | Waiting for a Twi speaker |
+| `repay.confirmTitle` | Confirm the repayment | Si ɛka tua no so dua | Waiting for a Twi speaker |
+| `repay.confirm` | Confirm repayment | Si so dua | Waiting for a Twi speaker |
+| `repay.permanent` | A confirmed repayment can't be changed. | Wontumi nsesa ɛka tua a wɔasi so dua. | Waiting for a Twi speaker |
+| `repay.over` | This phone shows {name} owes {owes}. Record {amount} anyway? The extra {extra} becomes credit. | Fon yi kyerɛ sɛ {name} de {owes} ka. Wobɛkyerɛw {amount} ara? Nea ɛboro so {extra} no bɛyɛ sika wɔ ne so. | Waiting for a Twi speaker |
+| `repay.confirmLine` | {name} pays {amount} by {method}. | {name} tua {amount} wɔ {method} so. | Waiting for a Twi speaker |
+| `repay.willOwe` | {name} will then owe {amount}. | Afei {name} de {amount} bɛka. | Waiting for a Twi speaker |
+| `repay.willBeInCredit` | {name} will then be in credit {amount}. | Afei {name} bɛwɔ {amount} wɔ sotɔɔ no so. | Waiting for a Twi speaker |
+| `repay.willOweNothing` | {name} will then owe nothing. | Afei {name} nni ɛka biara. | Waiting for a Twi speaker |
+| `repay.saved` | Repayment saved: {receipt} | Wɔakora ɛka tua no: {receipt} | Waiting for a Twi speaker |
+| `repay.done` | Done | Ɛwie | Waiting for a Twi speaker |
+| `repay.receipt.reversal` | Reversal of {receipt} | {receipt} a wɔatwa mu | Waiting for a Twi speaker |
+| `repay.receipt.paid` | Paid {amount} by {method} | Wɔatua {amount} wɔ {method} so | Waiting for a Twi speaker |
+| `repay.receipt.owes` | Still owed: {amount} | Ɛka a aka: {amount} | Waiting for a Twi speaker |
+| `repay.receipt.inCredit` | In credit: {amount} | Sika wɔ sotɔɔ no so: {amount} | Waiting for a Twi speaker |
+| `repay.receipt.paidInFull` | Paid in full. Thank you! | Wɔatua ne nyinaa. Meda wo ase! | Waiting for a Twi speaker |
+| `op.repayment.create` | Repayment | Ɛka tua | Waiting for a Twi speaker |
+| `errors.code.ALREADY_REVERSED` | This was already reversed. | Wɔatwa yei mu dada. | Waiting for a Twi speaker |
+| `errors.code.CANNOT_REVERSE_A_REVERSAL` | A reversal can't be reversed. Record the original again instead. | Wontumi ntwa nea wɔatwa mu no mu bio. Kyerɛw nea edi kan no bio mmom. | Waiting for a Twi speaker |
+| `errors.code.CUSTOMER_OWES` | This customer owes (or is owed) money, so can't be hidden. | Adetɔfoɔ yi de ka (anaa ɔwɔ sika wɔ ha), enti wontumi mfa no nsie. | Waiting for a Twi speaker |

@@ -8,24 +8,11 @@
 
 import { getBusinessDb } from '../../db/businessDb.js';
 import { saveWithOperations } from '../../sync/outbox.js';
-import { SYNC_STATE } from '../../sync/records.js';
+import { stockMovement } from '../stock/stockActions.js';
 import { STOCK_TABLES, levelKey, recomputeLevels } from '../../sync/stockLevels.js';
 
-export class NoShopError extends Error {}
-
-// A stock movement saved on the phone (opening or restock) and its operation.
-function stockMovement({ productId, sizeId, units, type, locationId, userId }) {
-  if (!locationId) throw new NoShopError('No shop (location) on this phone yet');
-  const movementId = crypto.randomUUID();
-  const recordedAt = new Date().toISOString();
-  const row = { id: movementId, locationId, productId, sizeId, quantityUnits: units, type, recordedAt, receivedAt: null, recordedBy: userId, syncState: SYNC_STATE.PENDING };
-  const op = {
-    type: 'stock.create',
-    payload: { movementId, type, locationId, productId, sizeId, quantityUnits: units, recordedAt },
-    ref: { table: 'stockMovements', id: movementId },
-  };
-  return { row, op };
-}
+// Starting stock and a new size's stock are ordinary stock movements, made the same way as FE6's.
+export { NoShopError } from '../stock/stockActions.js';
 
 // Saves the operations, plus any stock rows (and their stock levels) in the same transaction.
 async function save(businessId, ops, stockRows = []) {
