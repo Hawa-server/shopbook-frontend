@@ -37,7 +37,10 @@ const RESIGN_ONCE = new Set(['CLOCK_OUT_OF_RANGE', 'NONCE_REUSED']);
 //   { kind: 'network', reason: 'timeout' | 'offline' }
 // `businessId`: sent as X-Business. `device`: { deviceId, privateKey } to SIGN the request (every
 // business endpoint since BE5); the signature covers the exact body string sent.
-export async function apiRequest(path, { method = 'GET', body, businessId, device, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+// `asFile`: the answer is a file (a CSV, FE13): an ok result then has `file` (a Blob) and `fileName` (the
+// server's name for it) instead of `data`. If the connection drops halfway it's a network failure, never half
+// a file.
+export async function apiRequest(path, { method = 'GET', body, businessId, device, timeoutMs = DEFAULT_TIMEOUT_MS, asFile = false } = {}) {
   if (typeof path !== 'string' || !path.startsWith('/api/')) {
     // A full address here would bypass the same-site rule; refuse loudly so it's caught while building.
     throw new Error(`apiRequest only calls relative /api/ paths, got ${path}`);
@@ -47,9 +50,9 @@ export async function apiRequest(path, { method = 'GET', body, businessId, devic
   // Turned into a string ONCE: this exact string is both signed and sent.
   const bodyText = body !== undefined ? JSON.stringify(body) : undefined;
 
-  let result = await sendOnce({ path, method, bodyText, businessId, device, timeoutMs });
+  let result = await sendOnce({ path, method, bodyText, businessId, device, timeoutMs, asFile });
   if (device && result.kind === 'error' && RESIGN_ONCE.has(result.code)) {
-    result = await sendOnce({ path, method, bodyText, businessId, device, timeoutMs });
+    result = await sendOnce({ path, method, bodyText, businessId, device, timeoutMs, asFile });
   }
   if (result.kind === 'error') {
     lastFailure = { code: result.code ?? `HTTP_${result.status}`, status: result.status, requestId: result.requestId, at: new Date().toISOString() };
@@ -59,7 +62,7 @@ export async function apiRequest(path, { method = 'GET', body, businessId, devic
 
 // One attempt: builds the headers (signing with a NEW nonce and the corrected clock each time),
 // sends, and reads the answer. Every answer's X-Server-Time updates the clock offset.
-async function sendOnce({ path, method, bodyText, businessId, device, timeoutMs }) {
+async function sendOnce({ path, method, bodyText, businessId, device, timeoutMs, asFile }) {
   const headers = { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' };
   if (bodyText !== undefined) headers['Content-Type'] = 'application/json';
   if (businessId) headers['X-Business'] = businessId;
@@ -81,6 +84,15 @@ async function sendOnce({ path, method, bodyText, businessId, device, timeoutMs 
 
   updateClockFrom(response.headers);
   const requestId = response.headers.get('X-Request-Id');
+  if (asFile && response.ok) {
+    try {
+      const file = await response.blob();
+      const fileName = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? null;
+      return { kind: 'ok', status: response.status, file, fileName, requestId };
+    } catch {
+      return { kind: 'network', reason: 'offline' };
+    }
+  }
   const data = await readJson(response);
   if (response.ok) return { kind: 'ok', status: response.status, data, requestId };
 

@@ -68,3 +68,44 @@ describe('customers', () => {
     expect(await db.syncWarnings.get(id)).toMatchObject({ entity: 'customer' });
   });
 });
+
+describe('debts brought forward, write-offs and reminders (part B)', () => {
+  it('a debt brought forward for a customer added in the same step: the customer goes first', async () => {
+    const { businessId, db } = await shop();
+    const { saveOpeningDebt } = await import('./debtActions.js');
+    await saveOpeningDebt(businessId, { customerId: 'c-new', amountMinor: 30000, owedSince: '2026-10-11', note: 'From the notebook', userId: 'u1', newCustomer: { customerId: 'c-new', fields: { name: 'Yaw', phone: null, language: 'en' } } });
+    const ops = await db.outbox.orderBy('seq').toArray();
+    expect(ops.map((o) => o.type)).toEqual(['customer.upsert', 'openingDebt.create']);
+    expect(ops[1].payload).toMatchObject({ customerId: 'c-new', amountMinor: 30000, owedSince: '2026-10-11', note: 'From the notebook' });
+    expect(await db.openingDebts.count()).toBe(1);
+  });
+  it('a write-off reversal sends no amount or reason (the server copies them), but the phone shows them', async () => {
+    const { businessId, db } = await shop();
+    const { saveWriteOff } = await import('./debtActions.js');
+    const id = await saveWriteOff(businessId, { customerId: 'c1', amountMinor: 50000, reason: 'moved', note: '', userId: 'u1' });
+    const original = await db.debtWriteOffs.get(id);
+    const revId = await saveWriteOff(businessId, { corrects: original, correctionReason: 'Wrong amount', userId: 'u1' });
+    const op = (await db.outbox.orderBy('seq').toArray()).at(-1);
+    expect(op.payload).toMatchObject({ customerId: 'c1', correctsDebtWriteOffId: id, correctionReason: 'Wrong amount' });
+    expect(op.payload.amountMinor).toBeUndefined();
+    expect(op.payload.reason).toBeUndefined();
+    expect(await db.debtWriteOffs.get(revId)).toMatchObject({ amountMinor: 50000, reason: 'moved' });
+  });
+  it('a reminder is kept on the phone at once (so Remind today drops the customer, offline too)', async () => {
+    const { businessId, db } = await shop();
+    const { recordReminder } = await import('./debtActions.js');
+    await recordReminder(businessId, { customerId: 'c1', channel: 'sms', userId: 'u1' });
+    const [row] = await db.reminders.toArray();
+    expect(row).toMatchObject({ customerId: 'c1', channel: 'sms', syncState: SYNC_STATE.PENDING });
+    const [op] = await db.outbox.toArray();
+    expect(op).toMatchObject({ type: 'reminder.record', payload: { customerId: 'c1', channel: 'sms', recordedAt: row.recordedAt } });
+  });
+  it('a saved debt brought forward brings the server\'s new balance back', async () => {
+    const { businessId, db } = await shop();
+    const { saveOpeningDebt } = await import('./debtActions.js');
+    await saveOpeningDebt(businessId, { customerId: 'c1', amountMinor: 30000, owedSince: '2026-10-11', userId: 'u1' });
+    const [op] = await db.outbox.toArray();
+    await applyPushResult(db, op, { status: 'saved', result: { openingDebtId: op.payload.openingDebtId, balanceMinor: 42000 } });
+    expect((await db.customers.get('c1')).balanceMinor).toBe(42000);
+  });
+});

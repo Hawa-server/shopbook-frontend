@@ -1596,9 +1596,22 @@ Anyone can add a customer: a name, an optional phone number (checked: "Enter a v
 
 ### Browser walk-through (FE8 part A)
 
+Run on 29 Nov 2026 on the laptop at 390px, against the **local** backend only, as the owner and a sales associate:
+
 | Check | Result |
 |---|---|
-| The part A walk-through (add, same number, repayment and receipt, more than owed, reverse, limit, airplane mode, associate, Twi) | Waiting: the local backend wasn't running |
+| Add a customer from the Customers tab: name, a wrong number refused, their language (Twi); saved at once (AC1, AC2) | Passed |
+| The same number again: "… already has this number." with Open and Save anyway; Save anyway saves (AC3) | Passed |
+| A repayment: "Abena pays GH₵ 50.00 by MoMo. Abena will then owe GH₵ 70.00."; a receipt number from the shared counter; the WhatsApp receipt in **Twi** (the customer's language): "Wɔatua GH₵ 50.00 wɔ MoMo so / Ɛka a aka: GH₵ 70.00" (AC11, AC14) | Passed |
+| Pays everything fills GH₵ 70.00; GH₵ 100.00 **warns** with the exact wording and saves; the customer is in credit ("The shop owes … GH₵ 30.00.") and the repayment shows "More than was owed" (AC12, AC24, AC25) | Passed |
+| Reverse the wrong repayment: reason, "Corrected" with the reason, no Reverse on it or on the reversal, owes GH₵ 70.00 again, "Record the right amount" offered (AC16) | Passed |
+| The owner sets a credit limit (GH₵ 500.00, accepted by the server); a customer who owes can't be hidden (AC6, AC9) | Passed after a fix (below) |
+| **Airplane mode:** a repayment saved at once, the balance GH₵ 50.00 with "Updating…", then sent (AC7, AC19) | Passed |
+| A sales associate sees the balance, records a repayment, has no Edit or Reverse; the edit address goes back to Customers (AC5, AC16, AC19) | Passed |
+| Nothing in "Needs attention": the server accepted every customer, repayment and edit | Passed |
+| Twi at 360px and 130% text: Customers, a customer, Record a repayment, Edit | Passed |
+
+**Bug found and fixed:** editing anything about a customer who **shares a phone number** with another customer (a family member, already accepted with "Save anyway") showed the "already has this number" warning again and didn't save. The warning now appears only when adding a customer or **changing** their number; after the fix the owner's credit-limit change saved and the server accepted it.
 
 ### Twi to check (FE8 part A)
 
@@ -1662,3 +1675,712 @@ Anyone can add a customer: a name, an optional phone number (checked: "Enter a v
 | `errors.code.ALREADY_REVERSED` | This was already reversed. | Wɔatwa yei mu dada. | Waiting for a Twi speaker |
 | `errors.code.CANNOT_REVERSE_A_REVERSAL` | A reversal can't be reversed. Record the original again instead. | Wontumi ntwa nea wɔatwa mu no mu bio. Kyerɛw nea edi kan no bio mmom. | Waiting for a Twi speaker |
 | `errors.code.CUSTOMER_OWES` | This customer owes (or is owed) money, so can't be hidden. | Adetɔfoɔ yi de ka (anaa ɔwɔ sika wɔ ha), enti wontumi mfa no nsie. | Waiting for a Twi speaker |
+
+## FE8: customers and debts (part B)
+
+### Remind today, built on the phone
+
+**Remind today** (owner and managers) lists every customer who owes, whose oldest debt is **at least 7 days old**, who **hasn't had a reminder in the last 7 days**, and who isn't paused, oldest debt first, with "Owed for 40 days" and "Reminder sent 3 days ago". It's worked out **on the phone**, from what it pulled, with **api.md's reminder rule**, so it works offline; the app's copy is tested against the **same shared examples** the server uses (read from `docs/api.md`): days are counted as **business dates in the shop's time zone**, never 24-hour periods, so 23:50 on the 11th to 00:10 on the 18th is 7 days.
+
+Tapping **WhatsApp** or **SMS** first **records that Send was tapped** (on the phone at once, offline too, so the customer leaves the list straight away and every owner's and manager's phone shows "Reminder sent today" after syncing), then opens a polite reminder in the **customer's language**. The app can't know whether it was delivered; it never sends anything by itself. A customer with **no number** shows "No number" with **Add a number** (or a number can be typed for that one message).
+
+**Pause reminders until** a date (for an agreed payment plan) keeps a customer off the list until that date ("Reminders paused until 5 Dec"); **End pause** stops it early. It never changes what they owe.
+
+### Who owes, history, and the notebook
+
+- **Who owes** (owner and managers): the total owed, then every customer who owes, by **Most owed** or **Owed longest**, with "12 days", "Over limit" and "30+ days" in words, and the customers **in credit** underneath. Sales associates never see it.
+- **History**: for the owner and managers it comes from the **server**, newest first, with the **balance after each entry** (only the server can work those out), so it needs internet ("History needs internet" offline, with the balance the phone has). A sales associate sees **"Your sales with this customer"**: only their own sales and repayments, from their own phone ("Sales by others aren't shown here.").
+- **Owed before Tabova** (a debt brought forward, owner and managers): an amount, the day it started (never in the future) and a note. It counts in what's owed, Who owes, the debt's age and reminders, but **never** in a day's sales or profit. **Add debts from your notebook** on the Customers tab (until the shop has added some) lets you pick or add the customer and then **Save and add another**, for the first days with the app.
+- **Write off** (the owner only): an amount (no more than owed), a reason (Moved away, Died, Disputed, or Other with a note), a confirmation. It's permanent and counts as a loss.
+- **Reversals** work the same everywhere (Decision 4-9): the whole record is cancelled with a reason, the original stays visible marked **"Corrected"** or **"Reversed"**, and the right one is recorded as a new record. Debts brought forward: owner and managers; write-offs: owner only; never twice, never a reversal.
+- **Send balance** (everyone): what the customer owes (or is owed) in their language. For a sales associate it is **not** a reminder and is never recorded as one; the owner's and managers' button on the customer page is **Send reminder** and is recorded.
+
+### Browser walk-through (FE8 part B)
+
+Run on 29 Nov 2026 on the laptop at 390px, against the **local** backend only, on the owner's and the sales associate's phones from part A:
+
+| Check | Result |
+|---|---|
+| Debts from the notebook: a new customer added in the same step, a future date refused, a confirmation, "Added GH₵ 300.00 for …", ready for the next one (AC27) | Passed |
+| **Remind today is built on the phone and is the same list as the server's own** (`GET /api/reports/reminders`); a notebook debt counts from its date: "Owed for 40 days" (Epic 5 AC1, AC5) | Passed |
+| Tapping Send records the reminder first: the customer leaves the list at once; their page says "Reminder sent today" (Epic 5 AC2, AC4) | Passed |
+| Who owes: the total, Owed longest puts the 40-day debt first with "30+ days" (AC17, AC18) | Passed |
+| History from the server with "Balance after"; offline "History needs internet" with the phone's balance (AC20) | Passed (second try: the script first reloaded the page while offline, which only the built app can do) |
+| Write off: more than owed refused, Other needs a note; GH₵ 100.00 "Moved away" leaves GH₵ 200.00; reversing it brings back GH₵ 300.00, marked "Reversed" (AC22, AC23b) | Passed (the first check read a heading in capitals; redone) |
+| Pause reminders until a date, then End pause (Epic 5 AC8) | Passed |
+| Reverse a debt brought forward: "Corrected", and the customer owes nothing again (AC29) | Passed |
+| A sales associate: "Send balance on WhatsApp" (no reminder recorded), no Who owes or Remind today, "Your sales with this customer" only (AC19, AC21; Epic 5 AC7) | Passed |
+| Nothing in "Needs attention": the server accepted every record | Passed |
+| Twi at 360px and 130% text: Customers, Who owes, Remind today, a customer, History, the notebook, Write off | Passed |
+
+### FE8 Done when
+
+| Item | Status |
+|---|---|
+| A repayment updates the balance immediately offline ("Updating…") | Passed (part A) |
+| The receipt opens in WhatsApp ready to send | Passed (part A, in the customer's language) |
+
+### Twi to check (FE8 part B)
+
+| Key | English | Draft Twi | Checked |
+|---|---|---|---|
+| `owes.title` | Who owes | Hwan na ɔde ka | Waiting for a Twi speaker |
+| `owes.row` | Who owes: {amount} | Hwan na ɔde ka: {amount} | Waiting for a Twi speaker |
+| `owes.total.one` | {count} customer owes | Adetɔfoɔ {count} de ka | Waiting for a Twi speaker |
+| `owes.total.other` | {count} customers owe | Adetɔfoɔ {count} de ka | Waiting for a Twi speaker |
+| `owes.sort` | Sort | Hyehyɛ | Waiting for a Twi speaker |
+| `owes.sort.most` | Most owed | Ɛka kɛseɛ | Waiting for a Twi speaker |
+| `owes.sort.longest` | Owed longest | Ɛka a akyɛ | Waiting for a Twi speaker |
+| `owes.days.one` | {count} day | Da {count} | Waiting for a Twi speaker |
+| `owes.days.other` | {count} days | Nna {count} | Waiting for a Twi speaker |
+| `owes.overLimit` | Over limit | Aboro hyeɛ so | Waiting for a Twi speaker |
+| `owes.thirtyPlus` | 30+ days | Nna 30+ | Waiting for a Twi speaker |
+| `owes.none` | Nobody owes anything. | Obiara nni ɛka. | Waiting for a Twi speaker |
+| `owes.inCredit` | In credit (the shop owes them) | Wɔwɔ sika wɔ ha (sotɔɔ no de wɔn ka) | Waiting for a Twi speaker |
+| `remind.title` | Remind today | Kae wɔn ɛnnɛ | Waiting for a Twi speaker |
+| `remind.row.one` | {count} customer to remind today | Adetɔfoɔ {count} a ɛsɛ sɛ wokae no ɛnnɛ | Waiting for a Twi speaker |
+| `remind.row.other` | {count} customers to remind today | Adetɔfoɔ {count} a ɛsɛ sɛ wokae wɔn ɛnnɛ | Waiting for a Twi speaker |
+| `remind.hint` | Customers who have owed for a week or more and haven't had a reminder this week. WhatsApp or SMS opens a polite reminder in their language; you tap Send. | Adetɔfoɔ a wɔde ka nnawɔtwe biako anaa nea ɛboro so na wɔnkae wɔn nnawɔtwe yi. WhatsApp anaa SMS bue nkaeɛ a obu nipa wɔ wɔn kasa mu; wo na wobɔ Send. | Waiting for a Twi speaker |
+| `remind.none` | Nobody to remind today. | Obiara nni hɔ a ɛsɛ sɛ wokae no ɛnnɛ. | Waiting for a Twi speaker |
+| `remind.owedFor.one` | Owed for {count} day | Wɔde ka da {count} | Waiting for a Twi speaker |
+| `remind.owedFor.other` | Owed for {count} days | Wɔde ka nna {count} | Waiting for a Twi speaker |
+| `remind.sentToday` | Reminder sent today | Wɔde nkaeɛ kɔeɛ ɛnnɛ | Waiting for a Twi speaker |
+| `remind.sentDaysAgo.one` | Reminder sent {count} day ago | Wɔde nkaeɛ kɔeɛ da {count} a atwam | Waiting for a Twi speaker |
+| `remind.sentDaysAgo.other` | Reminder sent {count} days ago | Wɔde nkaeɛ kɔeɛ nna {count} a atwam | Waiting for a Twi speaker |
+| `remind.noNumber` | No number | Nɔma biara nni hɔ | Waiting for a Twi speaker |
+| `remind.addNumber` | Add a number | Fa nɔma ka ho | Waiting for a Twi speaker |
+| `remind.whatsApp` | Remind on WhatsApp | Kae no wɔ WhatsApp so | Waiting for a Twi speaker |
+| `remind.sms` | Remind by SMS | Kae no wɔ SMS so | Waiting for a Twi speaker |
+| `customers.sendReminder` | Send reminder on WhatsApp | Fa nkaeɛ kɔ WhatsApp so | Waiting for a Twi speaker |
+| `customers.sendBalance` | Send balance on WhatsApp | Fa ɛka dodoɔ kɔ WhatsApp so | Waiting for a Twi speaker |
+| `customers.oldestUnpaid.one` | Oldest unpaid: {count} day | Ɛka a akyɛ paa: da {count} | Waiting for a Twi speaker |
+| `customers.oldestUnpaid.other` | Oldest unpaid: {count} days | Ɛka a akyɛ paa: nna {count} | Waiting for a Twi speaker |
+| `customers.pausedUntil` | Reminders paused until {date} | Wɔagyae nkaeɛ kɔsi {date} | Waiting for a Twi speaker |
+| `customers.pause` | Pause reminders | Gyae nkaeɛ kakra | Waiting for a Twi speaker |
+| `customers.endPause` | End pause | Fi nkaeɛ ase bio | Waiting for a Twi speaker |
+| `customers.pauseUntil` | Pause until | Gyae kɔsi | Waiting for a Twi speaker |
+| `customers.pauseHint` | They won't be on Remind today until this date. What they owe doesn't change. | Wɔrenka Kae wɔn ɛnnɛ ho kɔsi saa da yi. Ɛka a wɔde no nsesa. | Waiting for a Twi speaker |
+| `customers.pauseError` | Choose a date after today. | Paw da a ɛwɔ ɛnnɛ akyi. | Waiting for a Twi speaker |
+| `history.title` | History | Abakɔsɛm | Waiting for a Twi speaker |
+| `history.yours` | Your sales with this customer | Wo adetɔn a wo ne adetɔfoɔ yi yɛeɛ | Waiting for a Twi speaker |
+| `history.yoursShort` | Your sales | Wo adetɔn | Waiting for a Twi speaker |
+| `history.othersHidden` | Sales by others aren't shown here. | Wɔnkyerɛ afoforɔ adetɔn wɔ ha. | Waiting for a Twi speaker |
+| `history.needsInternet` | History needs internet. The balance above is what this phone has. | Abakɔsɛm hia intanɛt. Ɛka a ɛwɔ soro no yɛ deɛ fon yi wɔ. | Waiting for a Twi speaker |
+| `history.none` | Nothing yet. | Biribiara nni hɔ. | Waiting for a Twi speaker |
+| `history.type.sale` | Sale | Adetɔn | Waiting for a Twi speaker |
+| `history.type.repayment` | Repayment | Ɛka tua | Waiting for a Twi speaker |
+| `history.type.repayment_reversal` | Repayment corrected | Wɔasiesie ɛka tua | Waiting for a Twi speaker |
+| `history.type.write_off` | Debt written off | Wɔapepa ɛka | Waiting for a Twi speaker |
+| `history.type.write_off_reversal` | Write-off reversed | Wɔatwa ɛka pepa no mu | Waiting for a Twi speaker |
+| `history.type.opening_debt` | Debt brought forward | Ɛka a efiri nwoma mu | Waiting for a Twi speaker |
+| `history.type.opening_debt_reversal` | Debt brought forward corrected | Wɔasiesie ɛka a efiri nwoma mu | Waiting for a Twi speaker |
+| `history.onCredit` | {amount} on credit | {amount} yɛ ɛka | Waiting for a Twi speaker |
+| `history.cancels` | Cancels {receipt} | Ɛtwa {receipt} mu | Waiting for a Twi speaker |
+| `history.reversed` | Reversed | Wɔatwa mu | Waiting for a Twi speaker |
+| `history.balanceAfter` | Balance after: {amount} | Ɛka a aka akyi: {amount} | Waiting for a Twi speaker |
+| `owedBefore.title` | Owed before {app} | Ɛka a ɛdi {app} kan | Waiting for a Twi speaker |
+| `owedBefore.notebookTitle` | Debts from your notebook | Ɛka a ɛwɔ wo nwoma mu | Waiting for a Twi speaker |
+| `owedBefore.notebookRow` | Add debts from your notebook | Fa ɛka a ɛwɔ wo nwoma mu ka ho | Waiting for a Twi speaker |
+| `owedBefore.hint` | What a customer already owed in your notebook. It counts in what they owe and in reminders, never in a day's sales. | Ɛka a adetɔfoɔ de dada wɔ wo nwoma mu. Ɛka ho wɔ ɛka a ɔde ne nkaeɛ mu, nanso ɛnka da biara adetɔn ho da. | Waiting for a Twi speaker |
+| `owedBefore.amount` | Amount owed | Ɛka dodoɔ | Waiting for a Twi speaker |
+| `owedBefore.since` | Owed since | Ɔde ka fi | Waiting for a Twi speaker |
+| `owedBefore.sinceHint` | The day the debt started (today or earlier). | Da a ɛka no firii ase (ɛnnɛ anaa kane). | Waiting for a Twi speaker |
+| `owedBefore.error.customer` | Choose a customer. | Paw adetɔfoɔ. | Waiting for a Twi speaker |
+| `owedBefore.error.date` | Choose the date the debt started. | Paw da a ɛka no firii ase. | Waiting for a Twi speaker |
+| `owedBefore.error.future` | The date can't be in the future. | Da no ntumi nnyɛ daakye. | Waiting for a Twi speaker |
+| `owedBefore.saveAndNext` | Save and add another | Kora na fa foforɔ ka ho | Waiting for a Twi speaker |
+| `owedBefore.confirmTitle` | Add this debt? | Fa saa ɛka yi ka ho? | Waiting for a Twi speaker |
+| `owedBefore.confirm` | Add debt | Fa ɛka ka ho | Waiting for a Twi speaker |
+| `owedBefore.permanent` | It can't be changed later, only corrected. | Wontumi nsesa no akyiri yi, wobɛtumi asiesie no nko ara. | Waiting for a Twi speaker |
+| `owedBefore.confirmLine` | Add {amount} that {name} owed since {since}? | Fa {amount} a {name} de ka fi {since} ka ho? | Waiting for a Twi speaker |
+| `owedBefore.done` | Added {amount} for {name}. | Wɔde {amount} aka {name} ho. | Waiting for a Twi speaker |
+| `writeOff.title` | Write off | Pepa ɛka | Waiting for a Twi speaker |
+| `writeOff.amount` | Amount to write off | Ɛka dodoɔ a wobɛpepa | Waiting for a Twi speaker |
+| `writeOff.all` | All of it | Ne nyinaa | Waiting for a Twi speaker |
+| `writeOff.error.more` | {name} only owes {amount}. | {name} de {amount} pɛ na ɛka. | Waiting for a Twi speaker |
+| `writeOff.reason.moved.label` | Moved away | Watu kɔ baabi foforɔ | Waiting for a Twi speaker |
+| `writeOff.reason.died.label` | Died | Wawu | Waiting for a Twi speaker |
+| `writeOff.reason.disputed.label` | Disputed | Ɔnnye nni | Waiting for a Twi speaker |
+| `writeOff.reason.other.label` | Other | Foforɔ | Waiting for a Twi speaker |
+| `writeOff.confirmTitle` | Write off this debt? | Pepa saa ɛka yi? | Waiting for a Twi speaker |
+| `writeOff.permanent` | A write-off can't be changed, only reversed in full. | Wontumi nsesa ɛka pepa, wobɛtumi atwa ne nyinaa mu nko ara. | Waiting for a Twi speaker |
+| `writeOff.confirmLine` | Write off {amount} that {name} owes: {reason}? | Pepa {amount} a {name} de ka: {reason}? | Waiting for a Twi speaker |
+| `writeOff.listTitle` | Written off | Wɔapepa | Waiting for a Twi speaker |
+| `debt.reversal` | Reversal | Ntwamu | Waiting for a Twi speaker |
+| `debt.since` | Owed since {date} | Ɔde ka fi {date} | Waiting for a Twi speaker |
+| `debt.reverseOpening` | Cancel the whole debt brought forward of {amount} for {name}? You can then add the right amount. | Twa ɛka {amount} a ɛfiri nwoma mu ma {name} no nyinaa mu? Afei wobɛtumi de dodoɔ a ɛyɛ pɛ no aka ho. | Waiting for a Twi speaker |
+| `debt.reverseWriteOff` | Cancel the whole write-off of {amount} for {name}? They owe it again, and you can then write off the right amount. | Twa ɛka pepa {amount} a ɛyɛ {name} deɛ no nyinaa mu? Ɔbɛde ka no bio, na afei wobɛtumi apepa dodoɔ a ɛyɛ pɛ no. | Waiting for a Twi speaker |
+| `message.reminder` | Hello {name}, this is {shop}. A friendly reminder that you owe {amount}, since {since}. Thank you. | Agoo {name}, yɛfiri {shop}. Yɛrekae wo sɛ wode {amount} ka fi {since}. Yɛda wo ase. | Waiting for a Twi speaker |
+| `message.reminderNoDate` | Hello {name}, this is {shop}. A friendly reminder that you owe {amount}. Thank you. | Agoo {name}, yɛfiri {shop}. Yɛrekae wo sɛ wode {amount} ka. Yɛda wo ase. | Waiting for a Twi speaker |
+| `message.balanceOwes` | Hello {name}, this is {shop}. Your balance with us is {amount}. | Agoo {name}, yɛfiri {shop}. Ɛka a wode yɛn yɛ {amount}. | Waiting for a Twi speaker |
+| `message.balanceCredit` | Hello {name}, this is {shop}. We owe you {amount}; it will go towards your next purchase. | Agoo {name}, yɛfiri {shop}. Yɛde wo {amount} ka; ɛbɛkɔ w'adetɔ a ɛdi hɔ no ho. | Waiting for a Twi speaker |
+| `message.balanceNothing` | Hello {name}, this is {shop}. You owe nothing. Thank you! | Agoo {name}, yɛfiri {shop}. Wonni ɛka biara. Yɛda wo ase! | Waiting for a Twi speaker |
+| `op.debtWriteOff.create` | Write-off | Ɛka pepa | Waiting for a Twi speaker |
+| `op.openingDebt.create` | Debt brought forward | Ɛka a efiri nwoma mu | Waiting for a Twi speaker |
+| `op.reminder.record` | Reminder | Nkaeɛ | Waiting for a Twi speaker |
+
+## FE9: returns and exchanges (part A: returns)
+
+FE9 is built in two halves (decided 30 Nov 2026): **part A**, returns; **part B**, exchanges (and returning goods that went out in an exchange). First, as in FE8, the phone learned the server's new **`correction`** rows (local database **version 6**), so the first return in a shop doesn't stop every phone pulling.
+
+### A return never changes the sale
+
+A sale is permanent. A return is a **new record** (its own receipt number from the same counter as sales and repayments) that points to the exact lines of the original sale. The sale then shows **"Partly returned"**, **"Returned"** or **"Exchanged"**, with each correction beneath it. There's no reversal of a return either: a return made by mistake is put right with a new sale (the goods go out again).
+
+### Choosing what comes back
+
+From a sale's details (or **Sales → Find a receipt**): each line shows **what's left to return** (sold, minus everything the phone knows came back). More than that is **stopped** (decided 30 Nov 2026); if two phones both return the same item offline, the server saves both and flags the second **"More came back than was sold"** for the owner. Each item goes **Back in stock** or is **Damaged** (it comes back and is removed as damaged in the same step, so stock stays right and the loss shows). Its value starts at the price it was sold at and can be **lowered with a note, never raised**. A reason is required. A sale older than the return period (7 days unless the owner changed it) shows "This sale is 12 days old" before confirming, and the server flags it for the owner.
+
+A sales associate can only return **their own** sales; anyone else's says **"Ask the manager"** (on their phone, any receipt number it doesn't have says so, because it only ever has their own sales).
+
+### Settling the money
+
+In this order (Decision 3-10), shown in words before confirming:
+
+1. **Off what's still owed on this sale first**, automatically.
+2. Then the rest, as the person chooses: **back in cash or MoMo** (no more than was paid for this sale), **kept as credit** for the customer's next purchase, or **no refund** (with a note).
+
+The phone can only make its **best estimate** of what's still owed on one sale, because the server decides which sale each repayment paid off (decided 30 Nov 2026). That's safe: the server never refuses a return for it. If it already counts that debt as paid, the rest becomes credit for the customer; if too much money went back, it saves the return and flags **"Refund to check"** for the owner.
+
+### Browser walk-through (FE9 part A)
+
+| Check | Result |
+|---|---|
+| Find a receipt opens the sale; return 1 of 2 ("+" greyed out at 2); "GH₵ 120.00 back in Cash"; its own receipt number; Send receipt (asks which number for a sale without a customer) opens WhatsApp with "Return for …" | Passed (30 Nov 2026) |
+| The original sale is unchanged and shows "Partly returned" with the return beneath it; stock went back up | Passed |
+| A lower value needs a note; No refund needs a note; a damaged item comes back and is removed as damaged (stock unchanged); the sale then shows "Returned" | Passed |
+| A credit sale's return comes off what the customer owes for it first, with no choice to make (owes GH₵ 120.00 after) | Passed |
+| Airplane mode: a return is saved at once ("Saved on this phone · sends when online"), then sent | Passed (after a fix, below) |
+| A sales associate: someone else's receipt says "Ask the manager"; a return the server refuses (FORBIDDEN) appears in "Needs attention" as "Return or exchange" (FE9 Done when) | Passed |
+| The owner's phone: nothing in "Needs attention" | Passed |
+| Twi at 360px with 130% text: sales list, sale, Return items, the return's page | Passed |
+
+**Fixed during the walk-through:** a return's or exchange's page asked the database for its sale before the correction itself had loaded, which threw an error and left the page blank. It now waits for the correction first.
+
+### Twi to check (FE9 part A)
+
+| Key | English | Draft Twi | Checked |
+|---|---|---|---|
+| `ret.title` | Return items | San de nneɛma bra | Waiting for a Twi speaker |
+| `ret.titleOne` | Return | Nneɛma a wɔde asan aba | Waiting for a Twi speaker |
+| `ret.askManager` | This sale was made by someone else. Ask the manager. | Obi foforɔ na ɔtɔn yei. Bisa ɔhwɛfoɔ no. | Waiting for a Twi speaker |
+| `ret.value` | Value coming back | Boɔ a ɛsan reba | Waiting for a Twi speaker |
+| `ret.soldAt` | Sold at {price} each | Wɔtɔn baako biara {price} | Waiting for a Twi speaker |
+| `ret.left` | {qty} of {sold} can still come back | {qty} wɔ {sold} mu da so betumi asan aba | Waiting for a Twi speaker |
+| `ret.allBack` | All of it has come back. | Ne nyinaa asan aba. | Waiting for a Twi speaker |
+| `ret.condition` | Where does it go? | Ɛkɔ he? | Waiting for a Twi speaker |
+| `ret.condition.restock` | Back in stock | Ɛsan kɔ nneɛma mu | Waiting for a Twi speaker |
+| `ret.condition.damaged` | Damaged | Asɛe | Waiting for a Twi speaker |
+| `ret.price` | Value per item | Baako biara boɔ | Waiting for a Twi speaker |
+| `ret.priceHint` | Leave empty for the price it was sold at ({price}). It can be lower, never higher. | Gyae no hunu na fa boɔ a wɔtɔn no ({price}). Ɛbɛtumi asua, nanso ɛrentumi nnɔɔso. | Waiting for a Twi speaker |
+| `ret.priceNote` | Why is it lower? | Adɛn nti na ɛsua? | Waiting for a Twi speaker |
+| `ret.error.nothing` | Choose what is coming back. | Paw deɛ ɛsan reba. | Waiting for a Twi speaker |
+| `ret.error.higher` | It can be at most {amount} each. | Ɛrentumi nnɔɔso {amount} baako biara. | Waiting for a Twi speaker |
+| `ret.error.noteLower` | Write why it is lower. | Kyerɛw deɛ enti a ɛsua. | Waiting for a Twi speaker |
+| `ret.error.choose` | Choose how the rest is settled. | Paw ɔkwan a wɔbɛfa so atua nea aka no. | Waiting for a Twi speaker |
+| `ret.error.noRefundNote` | Write why there is no refund. | Kyerɛw deɛ enti a wɔrensan mma sika. | Waiting for a Twi speaker |
+| `ret.reason.wrong_size.label` | Wrong size | Kɛseɛ a ɛnyɛ pɛ | Waiting for a Twi speaker |
+| `ret.reason.wrong_item.label` | Wrong item | Adeɛ a ɛnyɛ pɛ | Waiting for a Twi speaker |
+| `ret.reason.faulty.label` | Faulty | Ɛwɔ mfomsoɔ | Waiting for a Twi speaker |
+| `ret.reason.changed_mind.label` | Customer changed mind | Adetɔfoɔ asesa n'adwene | Waiting for a Twi speaker |
+| `ret.reason.seller_mistake.label` | Seller's mistake | Adetɔnfoɔ mfomsoɔ | Waiting for a Twi speaker |
+| `ret.reason.other.label` | Other | Foforɔ | Waiting for a Twi speaker |
+| `ret.settle` | Settling it | Sika ho nhyehyɛeɛ | Waiting for a Twi speaker |
+| `ret.offDebtFirst` | {amount} comes off what {name} owes for this sale first. | Wɔde {amount} bɛyi afi ɛka a {name} de wɔ saa adetɔn yi ho kane. | Waiting for a Twi speaker |
+| `ret.restHow` | The rest ({amount}): | Nea aka ({amount}): | Waiting for a Twi speaker |
+| `ret.choice.back` | Back in {method} | San ma wɔ {method} mu | Waiting for a Twi speaker |
+| `ret.choice.credit` | Keep as credit | Kora sɛ sika wɔ ne so | Waiting for a Twi speaker |
+| `ret.choice.none` | No refund | Wɔrensan mma sika | Waiting for a Twi speaker |
+| `ret.capped` | Only {amount} was paid for this sale, so no more can go back; the rest is shown below. | Wɔtuaa {amount} pɛ wɔ saa adetɔn yi ho, enti wɔrentumi nsan mma nea ɛboro saa; nea aka no wɔ ase ha. | Waiting for a Twi speaker |
+| `ret.split.debt` | {amount} off what {name} owes for this sale | {amount} afi ɛka a {name} de wɔ saa adetɔn yi ho | Waiting for a Twi speaker |
+| `ret.split.back` | {amount} back in {method} | {amount} san ma wɔ {method} mu | Waiting for a Twi speaker |
+| `ret.split.credit` | {amount} kept as credit for {name} | {amount} a wɔakora sɛ sika wɔ {name} so | Waiting for a Twi speaker |
+| `ret.split.none` | {amount} not refunded | {amount} a wɔnsan mmaeɛ | Waiting for a Twi speaker |
+| `ret.theCustomer` | the customer | adetɔfoɔ no | Waiting for a Twi speaker |
+| `ret.confirmTitle` | Confirm the return | Si nneɛma a ɛsan reba no so dua | Waiting for a Twi speaker |
+| `ret.confirm` | Confirm return | Si so dua | Waiting for a Twi speaker |
+| `ret.permanent` | A confirmed return can't be changed. A mistake is fixed with a new sale. | Wontumi nsesa nneɛma a wɔasan de aba a wɔasi so dua. Mfomsoɔ deɛ, wɔde adetɔn foforɔ siesie. | Waiting for a Twi speaker |
+| `ret.late.one` | This sale is {count} day old, past the return period. | Saa adetɔn yi adi da {count}, aboro berɛ a wɔde san de nneɛma ba no so. | Waiting for a Twi speaker |
+| `ret.late.other` | This sale is {count} days old, past the return period. | Saa adetɔn yi adi nna {count}, aboro berɛ a wɔde san de nneɛma ba no so. | Waiting for a Twi speaker |
+| `ret.saved` | Return saved: {receipt} | Wɔakora: {receipt} | Waiting for a Twi speaker |
+| `ret.back` | {qty} × {name} back | {qty} × {name} asan aba | Waiting for a Twi speaker |
+| `ret.corrections` | Returns and exchanges | Nneɛma a wɔasan de aba ne nsesa | Waiting for a Twi speaker |
+| `ret.state.partly` | Partly returned | Wɔasan de bi aba | Waiting for a Twi speaker |
+| `ret.state.returned` | Returned | Wɔasan de ne nyinaa aba | Waiting for a Twi speaker |
+| `ret.state.exchanged` | Exchanged | Wɔasesa | Waiting for a Twi speaker |
+| `ret.flag.overReturn` | More came back than was sold | Deɛ ɛsan baeɛ boro deɛ wɔtɔn so | Waiting for a Twi speaker |
+| `ret.flag.refundCheck` | Refund to check | Sika a wɔsan de maeɛ a ɛsɛ sɛ wohwɛ | Waiting for a Twi speaker |
+| `ret.flag.afterReturnPeriod` | After the return period | Ɛboro berɛ a wɔde san de nneɛma ba no so | Waiting for a Twi speaker |
+| `ret.findReceipt` | Find a receipt | Hwehwɛ krataa | Waiting for a Twi speaker |
+| `ret.find` | Find | Hwehwɛ | Waiting for a Twi speaker |
+| `ret.notFound` | No sale {receipt} on this phone. | Adetɔn {receipt} nni fon yi so. | Waiting for a Twi speaker |
+| `ret.receipt.of` | Return for {receipt} | Nneɛma a wɔasan de aba ma {receipt} | Waiting for a Twi speaker |
+| `ret.receipt.value` | Value: {amount} | Boɔ: {amount} | Waiting for a Twi speaker |
+| `ret.receipt.offDebt` | {amount} off what is owed | {amount} afi ɛka no so | Waiting for a Twi speaker |
+| `ret.receipt.back` | {amount} back in {method} | {amount} san ma wɔ {method} mu | Waiting for a Twi speaker |
+| `ret.receipt.credit` | {amount} kept as credit | {amount} a wɔakora sɛ sika wɔ ne so | Waiting for a Twi speaker |
+| `ret.receipt.none` | {amount} not refunded | {amount} a wɔnsan mmaeɛ | Waiting for a Twi speaker |
+| `exch.title` | Exchange | Nsesa | Waiting for a Twi speaker |
+| `exch.out` | {qty} × {name} out | {qty} × {name} akɔ | Waiting for a Twi speaker |
+| `exch.paid` | Paid {amount} in {method} | Watua {amount} wɔ {method} mu | Waiting for a Twi speaker |
+| `exch.credit` | {amount} on credit | {amount} yɛ ɛka | Waiting for a Twi speaker |
+| `op.correction.create` | Return or exchange | Nneɛma a wɔasan de aba anaa nsesa | Waiting for a Twi speaker |
+| `errors.code.CORRECTION_TOTALS_MISMATCH` | The return's figures didn't match the server's. | Nneɛma a wɔasan de aba no akontaa ne server no deɛ ansɛ. | Waiting for a Twi speaker |
+| `history.type.return` | Return | Nneɛma a wɔasan de aba | Waiting for a Twi speaker |
+| `history.type.exchange` | Exchange | Nsesa | Waiting for a Twi speaker |
+
+## FE9 part B: exchanges
+
+An exchange is a return and a sale in **one permanent record**: some items come back from one sale, others go out. Like a return it has its own receipt number, and the original sale shows **"Exchanged"** with the exchange beneath it.
+
+### What goes out is priced like a sale
+
+Items going out can be any product or size the shop still sells. Each is priced exactly like a line in a sale, at the **original sale's** price type (retail or wholesale). A different price needs a note (the same quick notes as Sell). Each names the price version the phone used, so the server can tell whether the price changed in between. A size showing 0 in stock still goes out (as when selling); the server flags it.
+
+### Both stock lines change at once
+
+An exchange of size 40 for 41 saves two stock movements in the same step: **exchanged in** (size 40 up) and **exchanged out** (size 41 down). If the server refuses the exchange, both go back.
+
+### Settling the difference
+
+- **More goes out:** the customer pays the difference **now** (cash or MoMo), **on credit**, or **part now and the rest on credit**. Credit needs the sale's own customer, so a sale without a customer is paid now.
+- **Less goes out:** the difference is settled **exactly like a return**: off what's still owed on this sale first, then money back, kept as credit, or no refund.
+- **The same:** an even swap: "Even swap: nothing to pay or give back."
+
+### Returning what went out in an exchange
+
+The bag a customer got in an exchange can come back later. On Return items (or Exchange items) it's listed under the sale's own lines as "From exchange K7M-0060", valued at the price it went out at. Its return period counts from the exchange's date, not the sale's. The phone sends it as `exchangeItemId`.
+
+### Browser walk-through (FE9 part B)
+
+| Check | Result |
+|---|---|
+| **FE9 Done when:** an exchange of size 40 for 41 updates both stock lines (40: 2 → 3, 41: 5 → 4); an even swap; sent and accepted | Passed (30 Nov 2026) |
+| The exchange receipt on WhatsApp: "Exchange for …", Coming back, Going out, "Even swap" | Passed |
+| **FE9 Done when:** the original sale shows "Exchanged" with the exchange beneath it | Passed |
+| A dearer swap (GH₵ 120.00 for GH₵ 150.00): "The customer pays GH₵ 30.00", a choice is needed; GH₵ 10.00 now in cash and GH₵ 20.00 on credit: the customer owes GH₵ 20.00 more | Passed |
+| The bag that went out in that exchange comes back later ("From exchange …", at GH₵ 150.00), off what is owed for the sale first; the server accepted it as an exchange item | Passed |
+| Airplane mode: an exchange is saved at once, then sent | Passed |
+| Nothing in "Needs attention" | Passed |
+| Twi at 360px with 130% text: Exchange items (with the product picker), the exchange's page, the sale | Passed |
+| A cheaper swap (settled like a return) | Covered by the tests only |
+| Two phones returning the same item offline (FE3.5 cases after FE9): both saved, nothing in "Needs attention" on either phone, the second flagged "More came back than was sold" on the sale; stock follows both (4 → 6) until a count | Passed (30 Nov 2026) |
+
+### Twi to check (FE9 part B)
+
+| Key | English | Draft Twi | Checked |
+|---|---|---|---|
+| `exch.titleItems` | Exchange items | Sesa nneɛma | Waiting for a Twi speaker |
+| `exch.comingBack` | Coming back | Deɛ ɛresan aba | Waiting for a Twi speaker |
+| `exch.goingOut` | Going out | Deɛ ɛrekɔ | Waiting for a Twi speaker |
+| `exch.add` | Add what goes out | Fa deɛ ɛrekɔ ka ho | Waiting for a Twi speaker |
+| `exch.pick` | Choose what goes out | Yi deɛ ɛrekɔ | Waiting for a Twi speaker |
+| `exch.priceHint` | Leave empty for the set price ({price}). A different price needs a note. | Gyae no hunu na yɛde boɔ a wɔahyɛ ({price}) adi dwuma. Boɔ foforɔ hia nkyerɛmu. | Waiting for a Twi speaker |
+| `exch.wentOutAt` | Went out at {price} each | Ɛkɔɔ {price} biara | Waiting for a Twi speaker |
+| `exch.fromExchange` | From exchange {receipt} | Firi nsesa {receipt} mu | Waiting for a Twi speaker |
+| `exch.valueOut` | Value going out | Deɛ ɛrekɔ no boɔ | Waiting for a Twi speaker |
+| `exch.error.nothingBack` | Choose what is coming back. | Yi deɛ ɛresan aba. | Waiting for a Twi speaker |
+| `exch.error.nothingOut` | Choose what goes out. | Yi deɛ ɛrekɔ. | Waiting for a Twi speaker |
+| `exch.error.choosePay` | Choose how the customer pays the difference. | Yi sɛdeɛ adetɔfoɔ no bɛtua nsonsonoeɛ no. | Waiting for a Twi speaker |
+| `exch.error.needsCustomer` | Only a sale with a customer can go on credit. | Adetɔn a adetɔfoɔ wɔ ho nko ara na ɛbɛtumi ayɛ ɛka. | Waiting for a Twi speaker |
+| `exch.error.partAmount` | The part paid now must be more than 0 and less than {amount}. | Deɛ wɔtua seesei no nsene 0 na ɛnnu {amount}. | Waiting for a Twi speaker |
+| `exch.customerPays` | The customer pays {amount}: | Adetɔfoɔ no bɛtua {amount}: | Waiting for a Twi speaker |
+| `exch.pay.now` | Now in {method} | Seesei wɔ {method} mu | Waiting for a Twi speaker |
+| `exch.pay.credit` | On credit | Ɛka | Waiting for a Twi speaker |
+| `exch.pay.part` | Part now, the rest on credit | Fa bi seesei, deɛ aka yɛ ɛka | Waiting for a Twi speaker |
+| `exch.noCredit` | This sale has no customer, so the difference is paid now. | Adetɔfoɔ biara nni saa adetɔn yi ho, enti wɔtua nsonsonoeɛ no seesei. | Waiting for a Twi speaker |
+| `exch.partMethod` | Paid now in | Wɔtua seesei wɔ | Waiting for a Twi speaker |
+| `exch.partAmount` | Amount paid now | Sika a wɔtua seesei | Waiting for a Twi speaker |
+| `exch.even` | Even swap: nothing to pay or give back. | Nsesa pɛpɛɛpɛ: biribiara nni hɔ a wɔbɛtua anaa wɔde bɛsan ama. | Waiting for a Twi speaker |
+| `exch.split.paid` | {amount} paid now in {method} | {amount} wɔatua seesei wɔ {method} mu | Waiting for a Twi speaker |
+| `exch.split.credit` | {amount} on credit for {name} | {amount} yɛ ɛka ma {name} | Waiting for a Twi speaker |
+| `exch.confirmTitle` | Confirm the exchange | Si nsesa no so dua | Waiting for a Twi speaker |
+| `exch.confirm` | Confirm exchange | Si nsesa so dua | Waiting for a Twi speaker |
+| `exch.permanent` | A confirmed exchange can't be changed. A mistake is fixed with a return or a new sale. | Nsesa a wɔasi so dua no, wɔntumi nsesa. Mfomsoɔ biara, wɔde san-de-ba anaa adetɔn foforɔ siesie. | Waiting for a Twi speaker |
+| `exch.saved` | Exchange saved: {receipt} | Wɔakora nsesa no: {receipt} | Waiting for a Twi speaker |
+| `exch.receipt.of` | Exchange for {receipt} | Nsesa ma {receipt} | Waiting for a Twi speaker |
+| `exch.receipt.back` | Coming back: | Deɛ ɛsan baeɛ: | Waiting for a Twi speaker |
+| `exch.receipt.out` | Going out: | Deɛ ɛkɔeɛ: | Waiting for a Twi speaker |
+| `exch.receipt.valueOut` | Value going out: {amount} | Deɛ ɛkɔeɛ no boɔ: {amount} | Waiting for a Twi speaker |
+
+## FE10: expenses
+
+Money paid out of the shop's cash or MoMo: the market levy, porters, transport. **Everyone records expenses** (owner's decision, 30 Nov 2026: an associate often pays the porters from their own cash); only the owner and a manager can **reverse** one. The phone's local database moved to **version 7**, and it now also stores the server's **day closes** (BE12), so a closed day never stops a phone syncing; they're shown from FE11.
+
+### Recording one in seconds
+
+Today → **Add expense**: type the amount, tap what it was for, Save, then confirm. Cash is already chosen (MoMo is one tap, if it's switched on). The categories you use most come first; after them come the **ready-made** ones in your language: Market levy, Transport, Porters, Food, Bags and packaging, Phone and data, Rent. A ready-made one only becomes a real category the first time it's used. Before adding it, the phone looks for one the shop already has with that name (capitals and spaces don't matter), so the shop never gets two "Porters" from one phone. A description is optional with a category and required without one. **Earlier day** records something paid yesterday or up to 7 days back; it counts on that day.
+
+### An expense is never changed
+
+Like sales, an expense is permanent. A wrong one is **reversed in full**, with a reason; the original stays and shows "Reversed" with the reason beside it. Then **Record the right amount** opens Add expense with the category, method and description filled in. Only the amount is left blank, because the amount was the mistake. A reversal counts on the day it was made, so if last Tuesday's expense is reversed today, today's total goes down. An expense can only be reversed once, and a reversal can't be reversed.
+
+### A phone must know its shop first
+
+Every expense names the shop it was paid from. A brand-new phone only learns its shop in its first sync, so until then Add expense says "This phone hasn't finished its first sync…" and saves nothing. (Found in the walk-through: an associate's expense made seconds after signing in for the first time was refused by the server.)
+
+### Categories
+
+The owner or a manager can rename a category, or hide it and show it again (Today → Categories). A hidden one isn't offered any more, not even as ready-made, but past expenses keep its name. If two phones add the same name offline, the server keeps both and the app says "You already have a category with this name".
+
+### Browser walk-through (FE10)
+
+| Check | Result |
+|---|---|
+| **FE10 Done when:** an expense (GH₵ 20.00, Porters, Cash) is recorded well under 10 seconds and appears in Today with the cash total | Passed (30 Nov 2026) |
+| Sent and accepted; the ready-made "Porters" became one category of the shop; the server's business day came back | Passed |
+| A category or description is needed; an expense for "Yesterday" appears on yesterday, not today | Passed |
+| **FE10 Done when:** a correction shows beside its original ("Reversed" and the reason); a reason is required; no second reversal; "Record the right amount" fills in the category and description; the day's cash comes to GH₵ 2.00 | Passed |
+| Airplane mode: saved and shown at once ("Not sent yet"), then sent | Passed |
+| Hiding "Food" stops it being offered (not even as ready-made) while past expenses keep its name; showing it again works | Passed |
+| Nothing in "Needs attention" on the owner's phone | Passed |
+| A sales associate records an expense (accepted); no Reverse, no Categories; "To correct an expense, ask the manager." The owner sees it after syncing | Passed (after the fix above) |
+| Twi at 360px with 130% text: Today, Add expense (all categories), Categories | Passed |
+
+### Twi to check (FE10)
+
+| Key | English | Draft Twi | Checked |
+|---|---|---|---|
+| `today.expenses` | Expenses | Ka a yɛbɔ | Waiting for a Twi speaker |
+| `expense.add` | Add expense | Kyerɛw ka a wobɔeɛ | Waiting for a Twi speaker |
+| `expense.title` | Add expense | Kyerɛw ka a wobɔeɛ | Waiting for a Twi speaker |
+| `expense.amount` | Amount | Sika dodoɔ | Waiting for a Twi speaker |
+| `expense.category` | What was it for? | Ɛyɛ deɛ ɛbɛyɛ dɛn? | Waiting for a Twi speaker |
+| `expense.showAll` | Show all | Kyerɛ ne nyinaa | Waiting for a Twi speaker |
+| `expense.method` | Paid with | Wɔde tuaeɛ | Waiting for a Twi speaker |
+| `expense.description` | Description | Nkyerɛmu | Waiting for a Twi speaker |
+| `expense.descriptionHint` | Needed when no category is chosen. | Ɛhia sɛ wonyi nkyekyɛmu biara a. | Waiting for a Twi speaker |
+| `expense.day` | Which day? | Da bɛn? | Waiting for a Twi speaker |
+| `expense.day.today` | Today | Ɛnnɛ | Waiting for a Twi speaker |
+| `expense.day.yesterday` | Yesterday | Ɛnnora | Waiting for a Twi speaker |
+| `expense.day.earlier` | Earlier day | Da a atwam | Waiting for a Twi speaker |
+| `expense.error.amount` | Enter an amount more than 0. | Kyerɛw sika a ɛboro 0. | Waiting for a Twi speaker |
+| `expense.error.tooMuch` | That amount is too large. | Saa sika no dɔɔso dodo. | Waiting for a Twi speaker |
+| `expense.error.categoryOrDescription` | Choose what it was for, or write a description. | Yi deɛ ɛyɛ maa, anaa kyerɛw nkyerɛmu. | Waiting for a Twi speaker |
+| `expense.error.method` | Choose how it was paid. | Yi sɛdeɛ wɔtuaeɛ. | Waiting for a Twi speaker |
+| `expense.confirmTitle` | Save this expense? | Wobɛkora saa ka yi? | Waiting for a Twi speaker |
+| `expense.confirm` | Save expense | Kora ka no | Waiting for a Twi speaker |
+| `expense.permanent` | A saved expense can't be changed. A mistake is fixed by reversing it. | Ka a wɔakora no, wɔntumi nsesa. Mfomsoɔ biara, wɔsan no. | Waiting for a Twi speaker |
+| `expense.saved` | Expense saved. | Wɔakora ka no. | Waiting for a Twi speaker |
+| `expense.none` | No expenses on this day. | Ka biara nni saa da yi. | Waiting for a Twi speaker |
+| `expense.total` | Total expenses | Ka no nyinaa | Waiting for a Twi speaker |
+| `expense.reverse` | Reverse | San no | Waiting for a Twi speaker |
+| `expense.reverseTitle` | Reverse this expense | San saa ka yi | Waiting for a Twi speaker |
+| `expense.reverseText` | This cancels {amount} ({what}) in full. Then record the right amount. | Yei pepa {amount} ({what}) nyinaa. Afei kyerɛw sika a ɛteɛ no. | Waiting for a Twi speaker |
+| `expense.reverseNote` | A reversal can't be changed or reversed. | Wɔntumi nsesa nsan-nkyerɛw biara, na wɔntumi nsan no nso. | Waiting for a Twi speaker |
+| `expense.reverseReason` | Why? | Adɛn? | Waiting for a Twi speaker |
+| `expense.reasonError` | Write why (up to 200 letters). | Kyerɛw deɛ enti (nkyerɛwdeɛ 200 mu). | Waiting for a Twi speaker |
+| `expense.reversed` | Reversed | Wɔasan no | Waiting for a Twi speaker |
+| `expense.reversedNow` | Reversed. Now record the right amount. | Wɔasan no. Afei kyerɛw sika a ɛteɛ no. | Waiting for a Twi speaker |
+| `expense.reversal` | Reversal | Nsan-nkyerɛw | Waiting for a Twi speaker |
+| `expense.reversalOf` | Reverses {what} from {day} | Ɛsan {what} a ɛfiri {day} | Waiting for a Twi speaker |
+| `expense.recordRight` | Record the right amount | Kyerɛw sika a ɛteɛ | Waiting for a Twi speaker |
+| `expense.askManager` | To correct an expense, ask the manager. | Sɛ wopɛ sɛ wosiesie ka bi a, bisa manager no. | Waiting for a Twi speaker |
+| `expense.categories` | Categories | Nkyekyɛmu | Waiting for a Twi speaker |
+| `expense.cat.title` | Expense categories | Ka nkyekyɛmu | Waiting for a Twi speaker |
+| `expense.cat.rename` | Rename | Sesa din | Waiting for a Twi speaker |
+| `expense.cat.hide` | Hide | Fa sie | Waiting for a Twi speaker |
+| `expense.cat.show` | Show again | San kyerɛ | Waiting for a Twi speaker |
+| `expense.cat.hidden` | Hidden | Wɔde asie | Waiting for a Twi speaker |
+| `expense.cat.none` | No categories yet. One is added the first time you use it. | Nkyekyɛmu biara nni hɔ. Wɔde bi ka ho berɛ a edi kan wode di dwuma. | Waiting for a Twi speaker |
+| `expense.cat.duplicate` | You already have a category with this name. | Wowɔ nkyekyɛmu a ɛwɔ saa din yi dada. | Waiting for a Twi speaker |
+| `expense.cat.name` | Name | Din | Waiting for a Twi speaker |
+| `expense.cat.nameError` | Enter a name (up to 60 letters). | Kyerɛw din (nkyerɛwdeɛ 60 mu). | Waiting for a Twi speaker |
+| `expense.cat.notSent` | Not sent yet: it can be changed once it is sent. | Wɔmmfaa no nkɔeɛ: wobɛtumi asesa no wɔ ne kɔ akyi. | Waiting for a Twi speaker |
+| `expense.starter.market_levy` | Market levy | Dwam tow | Waiting for Dad to check (ready-made category) |
+| `expense.starter.transport` | Transport | Lɔre ka | Waiting for Dad to check (ready-made category) |
+| `expense.starter.porters` | Porters | Kayayei | Waiting for Dad to check (ready-made category) |
+| `expense.starter.food` | Food | Aduane | Waiting for Dad to check (ready-made category) |
+| `expense.starter.bags_packaging` | Bags and packaging | Nkotokuo ne nneɛma a wɔde bɔ mu | Waiting for Dad to check (ready-made category) |
+| `expense.starter.phone_data` | Phone and data | Fon ne data | Waiting for Dad to check (ready-made category) |
+| `expense.starter.rent` | Rent | Dan ka | Waiting for Dad to check (ready-made category) |
+| `op.expense.create` | Expense | Ka | Waiting for a Twi speaker |
+| `op.expenseCategory.upsert` | Expense category | Ka nkyekyɛmu | Waiting for a Twi speaker |
+| `expense.noShopYet` | This phone hasn't finished its first sync, so it doesn't know the shop yet. Connect to the internet once, then try again. | Saa fon yi nnya nwieeɛ ne sync a edi kan, enti ɛnnim shop no. Fa ho bɔ intanɛt pɛn, na san sɔ hwɛ. | Waiting for a Twi speaker |
+
+## FE11: Today and closing the day (part A: Today)
+
+FE11 is built in two halves (decided 30 Nov 2026): **part A**, Today and past days; **part B**, closing the day.
+
+### One rule, on the phone and on the server
+
+A day's money is worked out by **the day rule**, written once in `api.md` and copied exactly into the server and the app (`src/lib/dayRule.js`). The app's copy is tested against the **same worked-by-hand cases** as the server's (read from `api.md` itself), in any order of the records. So Today works **offline**: a manager can see the day, and later close it, with no connection. The server's day report (`GET /api/reports/day`) uses the same rule and is the **check**: for the same records, both must give exactly the same figures.
+
+The phone only counts what has reached it. Its own unsent records are included at once, and the day shows **"Updating…"** until they're sent. Another phone's unsent sale counts once that phone syncs.
+
+### What the day rule adds up
+
+- **Sales** (how many and how much), **on credit** (including the credit part of exchanges), **debts collected**, **money given back** (refunds), **expenses**, and **debts brought forward** on their own line: they're old debts from the notebook, never sales.
+- **Money by method** (Cash, MoMo): sales paid that way + debts collected + extra paid in exchanges − refunds − expenses (plus, for cash, the change started with, part B). That's what the till and the MoMo balance should show.
+- A **reversal counts on its own day**: a repayment reversed today lowers today's figures, not last week's.
+- **Profit** (owner only): each line's price minus its cost, plus what returns and exchanges changed, minus expenses. A missing cost price makes it **"Incomplete: cost price missing"**. Debts written off and stock losses are shown on their own, **"Not taken off profit above"**. A sale made on this phone a minute ago (not sent yet) uses today's cost price, which is what the server will record.
+
+### Who sees what
+
+- **Owner and manager:** "Today", "Closed" or "Not closed yet", the sales summary, **profit (owner only, "Only you can see this")**, **Owed to you** with how many to remind today, **To check** (only when there's something: refunds to check, counts to check, other flags, low stock, Needs attention), then rows that open **By person**, **Price changes**, **Stock losses** and **Expenses**.
+- **Sales associate: "My day"**: only their own sales (their phone holds nothing else), **"Cash in your hand should be GH₵ …"**, their sales and expenses, and New sale. No profit, no checks, no other people.
+
+### Things to check
+
+Every flag the server raised on a record of that day, in words: "Over credit limit", "Older price used", "Check this count: a sale near the count time arrived late", "Closed twice: check which count is right". A **refund to check** says how much more went back than was paid, now that the server keeps that amount (`refundExcessMinor`, owner and manager only): "Refund to check: GH₵ 100.00 more was given back in Cash than was paid for sale K7M-0042". When the amount is 0, the refund was flagged only because the sale's debt was still owed, and it says so. Returns saved before the server kept the amount keep the earlier wording: "Refund to check: return K7M-0051 on sale K7M-0042 gave back more than was paid for it". Each opens the record it's about.
+
+### Browser walk-through (FE11 part A)
+
+| Check | Result |
+|---|---|
+| **FE11 Done when:** the phone's figures for today, worked out offline with the day rule, equal the server's day report exactly (totals, money by method, by person, profit) | Passed (1 Dec 2026) |
+| The phone's things to check equal the server's list for the day | Passed |
+| **FE11 Done when (owner):** "Refunds to check" and "Counts to check" on Today; the list says "Refund to check: return … on sale … gave back more than was paid for it" and "Check this count: …"; profit "Only you can see this" | Passed |
+| The rows open their lists: price changes (agreed and set price, the note), stock losses ("Counted 8, expected 9", "Not taken off profit above"), by person (money in and out by method) | Passed (stock losses re-checked on its own: the first look came before the list had drawn) |
+| Past days: the arrow shows yesterday (its profit, no "Owed to you") | Passed |
+| Airplane mode: a new record counts at once with "Updating…", which goes once sent | Passed |
+| **FE11 Done when (associate):** "My day" with their own sales and "Cash in your hand should be"; no refunds or counts to check, no profit, no by person; the checks list is closed to them; their phone holds no refund flag | Passed |
+| Twi at 360px with 130% text: Today, things to check, by person, price changes | Passed |
+| Nothing in "Needs attention" on either phone | Passed |
+
+### Twi to check (FE11 part A)
+
+| Key | English | Draft Twi | Checked |
+|---|---|---|---|
+| `today.myDay` | My day | Me da | Waiting for a Twi speaker |
+| `today.closed` | Closed | Wɔato mu | Waiting for a Twi speaker |
+| `today.notClosed` | Not closed yet | Wɔnto mu nnya | Waiting for a Twi speaker |
+| `today.updating` | Updating… | Ɛreyɛ foforɔ… | Waiting for a Twi speaker |
+| `today.sales.one` | {count} sale | Adetɔn {count} | Waiting for a Twi speaker |
+| `today.sales.other` | {count} sales | Adetɔn {count} | Waiting for a Twi speaker |
+| `today.mySales.one` | Your {count} sale | Wo adetɔn {count} | Waiting for a Twi speaker |
+| `today.mySales.other` | Your {count} sales | Wo adetɔn {count} | Waiting for a Twi speaker |
+| `today.onCredit` | On credit | Ɛka so | Waiting for a Twi speaker |
+| `today.collected` | Debts collected | Ɛka a wɔagye | Waiting for a Twi speaker |
+| `today.refunds` | Money given back | Sika a wɔde asan ama | Waiting for a Twi speaker |
+| `today.broughtForward` | Debts brought forward (not sales) | Ɛka a efiri krataa mu (ɛnyɛ adetɔn) | Waiting for a Twi speaker |
+| `today.cashInHand` | Cash in your hand should be | Sika a ɛsɛ sɛ ɛwɔ wo nsam | Waiting for a Twi speaker |
+| `today.profitToday` | Profit today | Mfasoɔ ɛnnɛ | Waiting for a Twi speaker |
+| `today.profit` | Profit | Mfasoɔ | Waiting for a Twi speaker |
+| `today.onlyYou` | Only you can see this | Wo nko ara na wohu yei | Waiting for a Twi speaker |
+| `today.incomplete` | Incomplete: cost price missing | Ɛnnyɛ pɛ: ɛtɔ boɔ nni hɔ | Waiting for a Twi speaker |
+| `today.writtenOff` | Debts written off | Ɛka a wɔapepa | Waiting for a Twi speaker |
+| `today.notTakenOff` | Not taken off profit above | Wɔnnyii no mfiri mfasoɔ a ɛwɔ soro no mu | Waiting for a Twi speaker |
+| `today.owedToYou` | Owed to you | Ɛka a wɔde wo | Waiting for a Twi speaker |
+| `today.toRemind.one` | {count} to remind today | Obiako {count} na ɛsɛ sɛ wokae no ɛnnɛ | Waiting for a Twi speaker |
+| `today.toRemind.other` | {count} to remind today | Nnipa {count} na ɛsɛ sɛ wokae wɔn ɛnnɛ | Waiting for a Twi speaker |
+| `today.toCheck` | To check | Deɛ ɛsɛ sɛ wohwɛ | Waiting for a Twi speaker |
+| `today.refundsToCheck.one` | {count} refund to check | Sika a wɔde asan ama {count} a ɛsɛ sɛ wohwɛ | Waiting for a Twi speaker |
+| `today.refundsToCheck.other` | {count} refunds to check | Sika a wɔde asan ama {count} a ɛsɛ sɛ wohwɛ | Waiting for a Twi speaker |
+| `today.countsToCheck.one` | {count} count to check | Akontaabuo {count} a ɛsɛ sɛ wohwɛ | Waiting for a Twi speaker |
+| `today.countsToCheck.other` | {count} counts to check | Akontaabuo {count} a ɛsɛ sɛ wohwɛ | Waiting for a Twi speaker |
+| `today.otherChecks.one` | {count} other thing to check | Adeɛ foforɔ {count} a ɛsɛ sɛ wohwɛ | Waiting for a Twi speaker |
+| `today.otherChecks.other` | {count} other things to check | Nneɛma foforɔ {count} a ɛsɛ sɛ wohwɛ | Waiting for a Twi speaker |
+| `today.lowStock.one` | {count} size low on stock | Kɛseɛ {count} a nneɛma asua | Waiting for a Twi speaker |
+| `today.lowStock.other` | {count} sizes low on stock | Kɛseɛ {count} a nneɛma asua | Waiting for a Twi speaker |
+| `today.needsAttention.one` | {count} record needs attention | Nkyerɛwee {count} hia wo adwene | Waiting for a Twi speaker |
+| `today.needsAttention.other` | {count} records need attention | Nkyerɛwee {count} hia wo adwene | Waiting for a Twi speaker |
+| `today.byPerson` | By person | Ɔbiara deɛ | Waiting for a Twi speaker |
+| `today.priceChanges` | Price changes | Boɔ a wɔsesaeɛ | Waiting for a Twi speaker |
+| `today.stockLosses` | Stock losses | Nneɛma a ayera | Waiting for a Twi speaker |
+| `today.mySalesList` | My sales | Me adetɔn | Waiting for a Twi speaker |
+| `today.newSale` | New sale | Adetɔn foforɔ | Waiting for a Twi speaker |
+| `today.nobody` | Nothing recorded on this day. | Wɔnkyerɛw hwee saa da yi. | Waiting for a Twi speaker |
+| `today.noPriceChanges` | No prices were changed on this day. | Wɔansesa boɔ biara saa da yi. | Waiting for a Twi speaker |
+| `today.noLosses` | No stock was lost on this day. | Nneɛma biara anyera saa da yi. | Waiting for a Twi speaker |
+| `today.nothingToCheck` | Nothing to check on this day. | Biribiara nni hɔ a ɛsɛ sɛ wohwɛ saa da yi. | Waiting for a Twi speaker |
+| `today.inOut` | {method}: {in} in, {out} out | {method}: {in} baeɛ, {out} kɔeɛ | Waiting for a Twi speaker |
+| `today.countShort` | Counted {found}, expected {expected} | Wɔkan {found}, na wɔhwɛ kwan {expected} | Waiting for a Twi speaker |
+| `today.refundCheck` | Refund to check: return {receipt} on sale {sale} gave back more than was paid for it | Sika a wɔde asan ama a ɛsɛ sɛ wohwɛ: san-de-ba {receipt} wɔ adetɔn {sale} so de sika a ɛboro deɛ wɔtuaeɛ asan ama | Waiting for a Twi speaker |
+| `today.checkType.sale` | Sale | Adetɔn | Waiting for a Twi speaker |
+| `today.checkType.correction` | Return or exchange | San-de-ba anaa nsesa | Waiting for a Twi speaker |
+| `today.checkType.repayment` | Repayment | Ɛka tua | Waiting for a Twi speaker |
+| `today.checkType.expense` | Expense | Ka | Waiting for a Twi speaker |
+| `today.checkType.stockMovement` | Stock removed | Nneɛma a wɔyii | Waiting for a Twi speaker |
+| `today.checkType.stockCount` | Count to check | Akontaabuo a ɛsɛ sɛ wohwɛ | Waiting for a Twi speaker |
+| `today.checkType.dayClose` | Day close | Da no to mu | Waiting for a Twi speaker |
+| `day.flag.closedTwice` | Closed twice: check which count is right | Wɔato mu mprenu: hwɛ akontaabuo a ɛteɛ | Waiting for a Twi speaker |
+| `day.flag.clockSkew` | The phone's clock looked wrong | Fon no dɔnhwerew no ayɛ sɛ ɛnteɛ | Waiting for a Twi speaker |
+
+## FE11 part B: closing the day
+
+At the end of the day the owner or a manager counts the cash drawer and checks the MoMo balance, and the phone compares them with what it **expected**. It works offline.
+
+### What a close holds
+
+**Today → Close the day** (owner and manager; today or one of the 7 days before):
+- **Change I started with** (cash only): the cash put in the drawer in the morning. It's added to the expected cash, and it's filled in from the last close.
+- **One line per payment method**: what the phone expects (the day rule, from the records on this phone) and a box for what was **counted**. The difference is shown in words, "GH₵ 5.00 short" or "GH₵ 5.00 over", and needs a reason: Gave wrong change, Expense not recorded, Counted wrong, Don't know, or Other with a note.
+- Optional notes, then a one-tap confirmation.
+
+Today then says **"Closed"**, with the close underneath: who closed it and when, counted against expected for each method, the reason, and the change started with.
+
+### A close is never changed: close again
+
+Like a sale, a close is permanent. If it was wrong (a recount, a late sale), the owner or a manager taps **Close again**. The new close says which close it replaces and **why**. The server numbers a day's closes (1, 2, 3…); the latest is the one that counts, and the earlier ones stay, shown beneath ("1 earlier close"). If two phones close the same day offline, both are kept and the later one is marked **"Closed twice: check which count is right"**.
+
+### Arrived after closing
+
+The phone can only expect what has reached it. A sale still on an associate's phone (offline) when the day was closed reaches the server later. It still counts on its own day, but the close doesn't change. Instead the close shows **"1 record arrived after closing: GH₵ 30.00 Cash."**, and when the late records add up exactly to the difference it adds **"That explains the difference."** The phone works this out from when each record reached the server, compared with when the close did.
+
+### Browser walk-through (FE11 part B)
+
+| Check | Result |
+|---|---|
+| Close the day: expected per method with the change started with, "GH₵ 5.00 short", a reason needed, a one-tap confirmation; Today then shows "Closed", "Closed at … by You", "GH₵ 5.00 short · Gave wrong change" | Passed (1 Dec 2026) |
+| The server keeps the close exactly as sent (close 1, the same lines, the change started with), and its own expected cash for the day equals the phone's | Passed |
+| Arrived after closing: a GH₵ 30.00 cash sale made after the close shows "1 record arrived after closing: GH₵ 30.00 Cash."; the server counts the same | Passed |
+| Close again in airplane mode: the change started with is filled in, a reason is needed, saved at once ("Not sent yet", "Closed again: …", "1 earlier close"); once sent, the server has close 2 in effect replacing close 1, which is kept and shown beneath | Passed |
+| A sales associate never sees Close the day or the closes, and the close screen is closed to them | Passed |
+| Twi at 360px with 130% text: Today with the close, Close again, the closes list | Passed |
+| Nothing in "Needs attention" on either phone | Passed |
+| Two phones closing the same day offline ("Closed twice") | Not walked through (only one owner or manager phone in the test); the phone shows the server's `closedTwice` flag in words, covered by the tests |
+
+### Refund to check: the amount (after FE11)
+
+| Key | English | Draft Twi | Checked |
+|---|---|---|---|
+| `today.refundCheckAmount` | Refund to check: {amount} more was given back in {method} than was paid for sale {sale} | Sika a wɔde asan ama a ɛsɛ sɛ wohwɛ: wɔde {amount} wɔ {method} mu asan ama a ɛboro deɛ wɔtuaa adetɔn {sale} no | Waiting for a Twi speaker |
+| `today.refundCheckDebt` | Refund to check: return {receipt} on sale {sale} gave money back while the sale's debt was still owed | Sika a wɔde asan ama a ɛsɛ sɛ wohwɛ: san-de-ba {receipt} wɔ adetɔn {sale} so de sika san maeɛ berɛ a adetɔn no ɛka da so wɔ hɔ | Waiting for a Twi speaker |
+
+The amount was checked by the tests (all three wordings); not yet seen in the browser (the local backend wasn't running).
+
+### Twi to check (FE11 part B)
+
+| Key | English | Draft Twi | Checked |
+|---|---|---|---|
+| `close.title` | Close the day | To da no mu | Waiting for a Twi speaker |
+| `close.again` | Close again | San to mu bio | Waiting for a Twi speaker |
+| `close.tooOld` | Only today and the 7 days before can be closed. | Ɛnnɛ ne nnafua 7 a atwam nko ara na wobɛtumi ato mu. | Waiting for a Twi speaker |
+| `close.replaces` | This replaces the close made at {time}. The earlier one is kept. | Yei si deɛ wɔtoo mu {time} no ananmu. Wɔkora kane no. | Waiting for a Twi speaker |
+| `close.unsent` | Some of this day's records are still on this phone. They're counted below. | Saa da yi nkyerɛwee bi da so wɔ saa fon yi so. Wɔakan wɔn wɔ aseɛ ha. | Waiting for a Twi speaker |
+| `close.onlyThisPhone` | Expected amounts count what has reached this phone. Anything still on another phone shows later as "arrived after closing". | Deɛ wɔhwɛ kwan no kan deɛ adu saa fon yi so. Deɛ ɛda so wɔ fon foforɔ so bɛda adi akyire sɛ "ɛbaeɛ wɔ to mu akyi". | Waiting for a Twi speaker |
+| `close.start` | Change I started with | Nsesa a mede hyɛɛ aseɛ | Waiting for a Twi speaker |
+| `close.startHint` | Cash put in the drawer at the start of the day. It's added to the expected cash. | Sika a wode guu adaka mu wɔ da no ahyɛaseɛ. Wɔde ka sika a wɔhwɛ kwan no ho. | Waiting for a Twi speaker |
+| `close.expected` | Expected | Deɛ wɔhwɛ kwan | Waiting for a Twi speaker |
+| `close.counted` | Counted | Deɛ wɔkan | Waiting for a Twi speaker |
+| `close.matches` | Matches | Ɛyɛ pɛ | Waiting for a Twi speaker |
+| `close.short` | {amount} short | Ɛsua {amount} | Waiting for a Twi speaker |
+| `close.over` | {amount} over | Ɛboro so {amount} | Waiting for a Twi speaker |
+| `close.why` | Why is it different? | Adɛn nti na ɛnyɛ pɛ? | Waiting for a Twi speaker |
+| `close.reason.wrong_change.label` | Gave wrong change | Wɔde nsesa a ɛnteɛ maeɛ | Waiting for a Twi speaker |
+| `close.reason.expense_not_recorded.label` | Expense not recorded | Wɔankyerɛw ka bi | Waiting for a Twi speaker |
+| `close.reason.counted_wrong.label` | Counted wrong | Wɔkan no mfomsoɔ | Waiting for a Twi speaker |
+| `close.reason.unknown.label` | Don't know | Mennim | Waiting for a Twi speaker |
+| `close.reason.other.label` | Other | Foforɔ | Waiting for a Twi speaker |
+| `close.whatHappened` | What happened? | Ɛdeɛn na ɛsiiɛ? | Waiting for a Twi speaker |
+| `close.notes` | Notes | Nsɛm | Waiting for a Twi speaker |
+| `close.replaceReason` | Why close again? | Adɛn nti na woresan ato mu? | Waiting for a Twi speaker |
+| `close.confirmTitle` | Close {day}? | To {day} mu? | Waiting for a Twi speaker |
+| `close.confirmAgainTitle` | Close {day} again? | San to {day} mu bio? | Waiting for a Twi speaker |
+| `close.confirm` | Close the day | To da no mu | Waiting for a Twi speaker |
+| `close.confirmAgain` | Close again | San to mu bio | Waiting for a Twi speaker |
+| `close.permanent` | A close can't be changed. If it's wrong, close the day again with a reason; the earlier close is kept. | Wɔntumi nsesa to mu. Sɛ ɛnteɛ a, san to da no mu bio ka deɛ enti; wɔkora kane no. | Waiting for a Twi speaker |
+| `close.countedOf` | {counted} counted · {expected} expected | {counted} wɔkan · {expected} wɔhwɛ kwan | Waiting for a Twi speaker |
+| `close.closedBy` | Closed at {time} by {name} | Wɔtoo mu {time}, {name} | Waiting for a Twi speaker |
+| `close.earlier` | Earlier close: {time} by {name} | To mu a ɛdi kan: {time}, {name} | Waiting for a Twi speaker |
+| `close.againReason` | Closed again: {reason} | Wɔsan too mu: {reason} | Waiting for a Twi speaker |
+| `close.startWas` | Change started with: {amount} | Nsesa a wɔde hyɛɛ aseɛ: {amount} | Waiting for a Twi speaker |
+| `close.arrivedAfter.one` | {count} record arrived after closing: {amounts}. | Nkyerɛwee {count} baeɛ wɔ to mu akyi: {amounts}. | Waiting for a Twi speaker |
+| `close.arrivedAfter.other` | {count} records arrived after closing: {amounts}. | Nkyerɛwee {count} baeɛ wɔ to mu akyi: {amounts}. | Waiting for a Twi speaker |
+| `close.explains` | That explains the difference. | Ɛno na ɛkyerɛ nsonsonoeɛ no ase. | Waiting for a Twi speaker |
+| `close.earlierRow.one` | {count} earlier close | To mu {count} a ɛdi kan | Waiting for a Twi speaker |
+| `close.earlierRow.other` | {count} earlier closes | To mu {count} a ɛdi kan | Waiting for a Twi speaker |
+| `close.allTitle` | Closes of the day | Da no to mu | Waiting for a Twi speaker |
+| `close.none` | This day hasn't been closed. | Wɔnnya nto saa da yi mu. | Waiting for a Twi speaker |
+| `close.error.counted` | Enter what was counted (0 if nothing). | Kyerɛw deɛ wɔkan (0 sɛ biribiara nni hɔ a). | Waiting for a Twi speaker |
+| `close.error.reason` | Choose why it's different. | Yi deɛ enti a ɛnyɛ pɛ. | Waiting for a Twi speaker |
+| `close.error.note` | Write what happened. | Kyerɛw deɛ ɛsiiɛ. | Waiting for a Twi speaker |
+| `close.error.replaceReason` | Write why you're closing again. | Kyerɛw deɛ enti a woresan ato mu. | Waiting for a Twi speaker |
+| `op.dayClose.create` | Day close | Da no to mu | Waiting for a Twi speaker |
+
+## FE13: download records, close the business, Help (part A: settings, download, Help)
+
+FE13 is built in two halves (decided 2 Dec 2026): **part A**, Business settings, Download my records and Help; **part B**, closing the business.
+
+### Business settings
+
+The shop's name, phone and receipt note are typed **once**, in More → Business settings, and every receipt and message uses them. Only the owner can change them; staff see them as plain text. It works offline: the phone sends **only what changed**, compared with what the owner **started from**. So if the owner's other phone changed the return period meanwhile, saving a new name here doesn't undo it. The name at the top of the screens changes after the next sync.
+
+**Ways to pay** switches Cash or MoMo on and off; at least one always stays on. A phone that's offline may still record the one that was switched off. Those records are kept and flagged, never refused.
+
+### Download my records
+
+The owner gets five files that open in Excel or Google Sheets. The **server** makes them, because it has every record; a phone may not. So this needs internet. If the connection drops halfway, the download fails instead of saving half a file.
+
+### Report a problem
+
+Help opens WhatsApp with a message ready: versions, this phone's code, how many records are waiting, and the last error's code and reference. The message is built from a fixed list of fields, so a name, amount, phone number or password can't get into it. The number it writes to is a build setting, `VITE_SUPPORT_WHATSAPP`; without it, the button isn't shown.
+
+### Browser walk-through (FE13 part A)
+
+| Check | Result |
+|---|---|
+| Settings (owner, staff, offline, the new name after a sync); each CSV opened and "₵" checked; the Help message; 390px; Twi at 360px with 130% text | Waiting: the local backend wasn't running |
+
+### Twi to check (FE13 part A)
+
+| Key | English | Draft Twi | Checked |
+|---|---|---|---|
+| `settings.title` | Business settings | Adwuma nhyehyɛeɛ | Waiting for a Twi speaker |
+| `settings.onReceipts` | On every receipt | Wɔ krataa biara so | Waiting for a Twi speaker |
+| `settings.howShopWorks` | How the shop works | Sɛdeɛ shop no yɛ adwuma | Waiting for a Twi speaker |
+| `settings.name` | Business name | Adwuma no din | Waiting for a Twi speaker |
+| `settings.phone` | Shop phone number | Shop no fon nɔma | Waiting for a Twi speaker |
+| `settings.note` | Receipt note | Krataa no so asɛm | Waiting for a Twi speaker |
+| `settings.language` | Language for customers | Kasa ma adetɔfoɔ | Waiting for a Twi speaker |
+| `settings.waysToPay` | Ways to pay | Akwan a wɔfa so tua | Waiting for a Twi speaker |
+| `settings.switchedOff` | Phones that are offline may still record it until they sync. Those records are kept and flagged. | Fon a ɛnni intanɛt so bɛtumi akɔ so akyerɛw kɔsi sɛ wɔbɛ-sync. Wɔkora saa nkyerɛwee no na wɔhyɛ no agyiraeɛ. | Waiting for a Twi speaker |
+| `settings.low` | Low-stock warning level | Nneɛma a asua kɔkɔbɔ | Waiting for a Twi speaker |
+| `settings.lowHint` | Warn when a size has this many left, or fewer. | Bɔ kɔkɔ sɛ kɛseɛ bi aka sei anaa ɛnnuru saa. | Waiting for a Twi speaker |
+| `settings.lowValue` | {n} left | Aka {n} | Waiting for a Twi speaker |
+| `settings.days` | Return period | Berɛ a wɔde nneɛma san ba | Waiting for a Twi speaker |
+| `settings.daysHint` | How many days a customer has to return something. | Nnafua dodoɔ a adetɔfoɔ wɔ de san de adeɛ ba. | Waiting for a Twi speaker |
+| `settings.daysValue.one` | {count} day | Da {count} | Waiting for a Twi speaker |
+| `settings.daysValue.other` | {count} days | Nnafua {count} | Waiting for a Twi speaker |
+| `settings.limit` | Credit limit for new customers | Ɛka a adetɔfoɔ foforɔ bɛtumi de | Waiting for a Twi speaker |
+| `settings.limitHint` | Leave empty for no limit. | Gyae no hunu sɛ wompɛ anohyetoɔ a. | Waiting for a Twi speaker |
+| `settings.noLimit` | No limit | Anohyetoɔ biara nni hɔ | Waiting for a Twi speaker |
+| `settings.footer` | Every phone in the shop updates after its next sync. Your staff can see these, but only the owner can change them. | Fon biara a ɛwɔ shop no mu bɛsesa wɔ ne sync a ɛdi hɔ akyi. Adwumayɛfoɔ bɛtumi ahunu yeinom, nanso owura no nko ara na ɔbɛtumi asesa. | Waiting for a Twi speaker |
+| `settings.save` | Save settings | Kora nhyehyɛeɛ | Waiting for a Twi speaker |
+| `settings.saved` | Settings saved. | Wɔakora nhyehyɛeɛ no. | Waiting for a Twi speaker |
+| `settings.nothingChanged` | Nothing has changed. | Biribiara nsesaeɛ. | Waiting for a Twi speaker |
+| `settings.error.name` | Enter the business name (up to 60 letters). | Kyerɛw adwuma no din (nkyerɛwdeɛ 60 mu). | Waiting for a Twi speaker |
+| `settings.error.phone` | Use up to 20 characters. | Fa nkyerɛwdeɛ 20 mu. | Waiting for a Twi speaker |
+| `settings.error.note` | Use up to 120 letters. | Fa nkyerɛwdeɛ 120 mu. | Waiting for a Twi speaker |
+| `settings.error.methods` | Keep at least one way to pay. | Ma ɔkwan baako pɛ mpo nka hɔ. | Waiting for a Twi speaker |
+| `settings.error.low` | Enter a whole number, 0 or more. | Kyerɛw nɔma a ɛyɛ mua, 0 anaa deɛ ɛboro saa. | Waiting for a Twi speaker |
+| `settings.error.days` | Enter a whole number from 0 to 365. | Kyerɛw nɔma a ɛyɛ mua firi 0 kɔsi 365. | Waiting for a Twi speaker |
+| `records.title` | Download my records | Twe me nkyerɛwee | Waiting for a Twi speaker |
+| `records.lead` | Each file opens in Excel or Google Sheets. Keep it safe: it holds your customers and prices. | Fael biara bue wɔ Excel anaa Google Sheets mu. Hwɛ no yie: wo adetɔfoɔ ne wo boɔ wɔ mu. | Waiting for a Twi speaker |
+| `records.everything` | Everything | Ne nyinaa | Waiting for a Twi speaker |
+| `records.forDates` | For the dates you choose | Nna a woyi | Waiting for a Twi speaker |
+| `records.from` | From | Firi | Waiting for a Twi speaker |
+| `records.to` | To | Kɔsi | Waiting for a Twi speaker |
+| `records.products` | Products and stock | Nneɛma ne deɛ aka | Waiting for a Twi speaker |
+| `records.customers` | Customers and balances | Adetɔfoɔ ne wɔn ka | Waiting for a Twi speaker |
+| `records.sales` | Sales | Adetɔn | Waiting for a Twi speaker |
+| `records.repayments` | Repayments | Ɛka a wɔatua | Waiting for a Twi speaker |
+| `records.expenses` | Expenses | Ka a yɛbɔ | Waiting for a Twi speaker |
+| `records.done` | Downloaded: {file} | Wɔatwe: {file} | Waiting for a Twi speaker |
+| `records.error.dates` | Choose both dates. | Yi nna mmienu no nyinaa. | Waiting for a Twi speaker |
+| `records.error.order` | The second date must be after the first. | Ɛsɛ sɛ da a ɛtɔ so mmienu no di kane no akyi. | Waiting for a Twi speaker |
+| `records.error.future` | Choose today or earlier. | Yi ɛnnɛ anaa da a atwam. | Waiting for a Twi speaker |
+| `records.error.tooLong` | Choose 366 days or fewer. | Yi nnafua 366 anaa deɛ ɛnnuru saa. | Waiting for a Twi speaker |
+| `help.title` | Help | Mmoa | Waiting for a Twi speaker |
+| `help.report` | Report a problem | Ka ɔhaw bi ho asɛm | Waiting for a Twi speaker |
+| `help.reportLead` | Opens WhatsApp with a message ready. It holds details about the app and this phone, never names, amounts or passwords. | Ɛbue WhatsApp a nkra no ayɛ krado. App no ne fon yi ho nsɛm na ɛwɔ mu; edin, sika anaa ahintasɛm nni mu da. | Waiting for a Twi speaker |
+| `help.message.start` | {app}: I have a problem. What happened: | {app}: Mewɔ ɔhaw bi. Deɛ ɛsiiɛ: | Waiting for a Twi speaker |
+| `help.message.app` | App version: {version} | App version: {version} | Waiting for a Twi speaker |
+| `help.message.server` | Server version: {version} | Server version: {version} | Waiting for a Twi speaker |
+| `help.message.phone` | Phone code: {code} | Fon code: {code} | Waiting for a Twi speaker |
+| `help.message.unsent` | Records waiting: {n} | Nkyerɛwee a ɛretwɛn: {n} | Waiting for a Twi speaker |
+| `help.message.error` | Last error: {error} | Mfomsoɔ a ɛtwa toɔ: {error} | Waiting for a Twi speaker |
+| `help.message.system` | Phone system: {system} | Fon system: {system} | Waiting for a Twi speaker |
+| `help.notSending.question` | My sales aren't sending | Me adetɔn no nkɔ | Waiting for a Twi speaker |
+| `help.notSending.answer` | They are safe on this phone and send by themselves when there is internet. To try now, open More → Sync status and tap Sync now. The first try can take a minute. | Ɛwɔ fon yi so dwoodwoo, na ɛbɛkɔ ankasa sɛ intanɛt ba a. Sɛ wopɛ sɛ wosɔ hwɛ seesei a, bue Nkaeɛ → Nkrataa a ɛkɔ na mia Fa kɔ seesei. Deɛ ɛdi kan no bɛtumi agye simma baako. | Waiting for a Twi speaker |
+| `help.password.question` | I forgot my password | Me werɛ afiri m'ahintasɛm | Waiting for a Twi speaker |
+| `help.password.answer` | On the sign-in screen, tap Forgot password? If you have no email, ask the shop owner to reset it in More → Team. | Wɔ baabi a wohyɛn mu no, mia "Wo werɛ afi wo ahintasɛm?". Sɛ wonni email a, ka kyerɛ shop owura no na ɔnsesa no wɔ Nkaeɛ → Adwumayɛfoɔ mu. | Waiting for a Twi speaker |
+| `help.pin.question` | I forgot my PIN | Me werɛ afiri me PIN | Waiting for a Twi speaker |
+| `help.pin.answer` | On the PIN screen, tap Forgot PIN and sign in with your password (needs internet). Nothing on this phone is lost. | Wɔ PIN krataafa no so, mia "Wo werɛ afi PIN?" na fa w'ahintasɛm hyɛn mu (ɛhia intanɛt). Biribiara nyera wɔ fon yi so. | Waiting for a Twi speaker |
+| `help.notAccepted.question` | A record says "Not accepted" | Nkyerɛwee bi ka sɛ "Wɔannye antom" | Waiting for a Twi speaker |
+| `help.notAccepted.answer` | Open More → Sync status and look under Needs attention. It says why, and what to do. The record is kept there until you mark it as seen. | Bue Nkaeɛ → Nkrataa a ɛkɔ na hwɛ "Ɛhia sɛ wohwɛ" ase. Ɛkyerɛ deɛ enti ne deɛ wobɛyɛ. Wɔkora nkyerɛwee no hɔ kɔsi sɛ wobɛka sɛ woahunu. | Waiting for a Twi speaker |
+| `help.someoneLeft.question` | Someone left the shop | Obi afiri shop no mu | Waiting for a Twi speaker |
+| `help.someoneLeft.answer` | The owner opens More → Team, taps the person and removes them. They can no longer see or record anything; what they already recorded stays. | Owura no bue Nkaeɛ → Adwumayɛfoɔ, mia onipa no na ɔyi no firi mu. Ɔrentumi nhunu na ɔrentumi nkyerɛw hwee bio; deɛ ɔkyerɛɛ dada no da hɔ. | Waiting for a Twi speaker |
+| `help.lostPhone.question` | A phone was lost or stolen | Fon bi ayera anaa wɔawia | Waiting for a Twi speaker |
+| `help.lostPhone.answer` | From another phone, the owner opens More → Phones and removes it. It is cleared the next time it connects. Records it had already sent are safe. | Fa fon foforɔ: owura no bue Nkaeɛ → Fon ahodoɔ na ɔyi no firi mu. Sɛ ɛnya intanɛt bio a, wɔbɛpepa so. Nkyerɛwee a ɛkɔɔ dada no wɔ hɔ dwoodwoo. | Waiting for a Twi speaker |

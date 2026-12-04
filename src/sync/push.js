@@ -16,7 +16,7 @@ export const PUSH_BATCH = 200;
 
 // Refusals api.md calls an APP bug (the phone sent something it should never send): shown as "App problem:
 // tell the developer" so the person doesn't try to fix it themselves.
-const APP_BUG_CODES = ['OP_ID_CONFLICT', 'ID_TAKEN', 'SALE_TOTALS_MISMATCH', 'PRICE_VERSION_MISMATCH', 'RECEIPT_NUMBER_TAKEN', 'RECEIPT_NUMBER_INVALID', 'PAYMENT_METHOD_UNKNOWN'];
+const APP_BUG_CODES = ['OP_ID_CONFLICT', 'ID_TAKEN', 'SALE_TOTALS_MISMATCH', 'CORRECTION_TOTALS_MISMATCH', 'PRICE_VERSION_MISMATCH', 'RECEIPT_NUMBER_TAKEN', 'RECEIPT_NUMBER_INVALID', 'PAYMENT_METHOD_UNKNOWN'];
 
 // Keeps the server's warnings for a saved product or size (shown on its page until seen), or clears old ones.
 async function keepWarnings(db, id, entity, warnings) {
@@ -60,6 +60,37 @@ const APPLY_SAVED = {
     if (result?.balanceMinor != null) await db.customers.update(op.payload.customerId, { balanceMinor: result.balanceMinor });
     if (result?.flags) await db.repayments.update(op.payload.repaymentId, { flags: result.flags });
   },
+  // debt brought forward and write-off → the customer's balance as the server now knows it.
+  'openingDebt.create': async (db, op, result) => {
+    if (result?.balanceMinor != null) await db.customers.update(op.payload.customerId, { balanceMinor: result.balanceMinor });
+  },
+  'debtWriteOff.create': async (db, op, result) => {
+    if (result?.balanceMinor != null) await db.customers.update(op.payload.customerId, { balanceMinor: result.balanceMinor });
+  },
+  // expenseCategory.upsert → the category now has these fields at the returned version; a warning that
+  // another category has the same name (two phones added it offline) is kept to show on the categories screen.
+  'expenseCategory.upsert': async (db, op, result) => {
+    const { categoryId, fields } = op.payload;
+    const current = (await db.expenseCategories.get(categoryId)) ?? { id: categoryId, isActive: true };
+    await db.expenseCategories.put({ ...current, ...fields, id: categoryId, version: result?.version ?? current.version });
+    await keepWarnings(db, categoryId, 'expenseCategory', result?.warnings);
+  },
+  // expense.create → the business day it counts on, as the server decided it, and its flags.
+  'expense.create': async (db, op, result) => {
+    const changes = {};
+    if (result?.businessDate) changes.businessDate = result.businessDate;
+    if (result?.flags) changes.flags = result.flags;
+    if (Object.keys(changes).length) await db.expenses.update(op.payload.expenseId, changes);
+  },
+  // dayClose.create → the close's number for its day, the close it really replaced (the one in effect when it
+  // arrived) and its flags (closedTwice: two phones closed the same day).
+  'dayClose.create': async (db, op, result) => {
+    const changes = {};
+    if (result?.closeNumber != null) changes.closeNumber = result.closeNumber;
+    if (result && 'replacesDayCloseId' in result) changes.replacesDayCloseId = result.replacesDayCloseId;
+    if (result?.flags) changes.flags = result.flags;
+    if (Object.keys(changes).length) await db.dayCloses.update(op.payload.dayCloseId, changes);
+  },
   // size.upsert → the same for a size.
   'size.upsert': async (db, op, result) => {
     const { sizeId, productId, fields } = op.payload;
@@ -70,10 +101,18 @@ const APPLY_SAVED = {
 };
 
 // Tables a push result may touch (all included in each result's transaction).
-const RESULT_TABLES = ['outbox', 'needsAttention', 'settings', 'products', 'sizes', 'syncWarnings', 'sales', 'customers', 'repayments', ...STOCK_TABLES];
+const RESULT_TABLES = ['outbox', 'needsAttention', 'settings', 'products', 'sizes', 'syncWarnings', 'sales', 'customers', 'repayments', 'openingDebts', 'debtWriteOffs', 'reminders', 'corrections', 'expenseCategories', 'expenses', 'dayCloses', ...STOCK_TABLES];
 
-// A sale's stock movements (one per line, id = the line's id), so they follow the sale's own state.
-const saleItemIds = (op) => (op.type === 'sale.create' ? op.payload.items.map((i) => i.itemId) : []);
+// The stock movements a record made on this phone (ids), so they follow the record's own state: a sale's
+// (one per line, id = the line's id); a correction's (one per item coming back, its damaged removal, and
+// one per item going out in an exchange).
+function movementIdsOf(op) {
+  if (op.type === 'sale.create') return op.payload.items.map((i) => i.itemId);
+  if (op.type === 'correction.create') {
+    return [...op.payload.items.flatMap((i) => [i.itemId, i.removalId].filter(Boolean)), ...(op.payload.outItems ?? []).map((i) => i.itemId)];
+  }
+  return [];
+}
 
 // Applies one per-operation result in ONE local transaction.
 export async function applyPushResult(db, op, result) {
@@ -83,7 +122,7 @@ export async function applyPushResult(db, op, result) {
     if (result.status === 'saved' || result.status === 'duplicate') {
       await APPLY_SAVED[op.type]?.(db, op, result.result);
       if (op.ref) await db.table(op.ref.table).update(op.ref.id, { syncState: SYNC_STATE.SENT });
-      for (const id of saleItemIds(op)) await db.stockMovements.update(id, { syncState: SYNC_STATE.SENT });
+      for (const id of movementIdsOf(op)) await db.stockMovements.update(id, { syncState: SYNC_STATE.SENT });
     } else {
       await db.needsAttention.put({
         opId: op.opId,
@@ -104,9 +143,16 @@ export async function applyPushResult(db, op, result) {
       if (op.type === 'stock.create' || op.type === 'stockCount.create') await recomputeLevels(db, [levelKey(op.payload.productId, op.payload.sizeId)]);
       // A refused sale: its stock movements stop counting too, so the stock goes back up (the goods' record is
       // in "Needs attention" for the person to sort out).
-      if (op.type === 'sale.create') {
-        for (const id of saleItemIds(op)) await db.stockMovements.update(id, { syncState: SYNC_STATE.NOT_ACCEPTED });
-        await recomputeLevels(db, op.payload.items.map((i) => levelKey(i.productId, i.sizeId)));
+      const movementIds = movementIdsOf(op);
+      if (movementIds.length) {
+        const keys = [];
+        for (const id of movementIds) {
+          const m = await db.stockMovements.get(id);
+          if (!m) continue;
+          keys.push(levelKey(m.productId, m.sizeId));
+          await db.stockMovements.update(id, { syncState: SYNC_STATE.NOT_ACCEPTED });
+        }
+        await recomputeLevels(db, keys);
       }
     }
     await db.outbox.delete(op.seq);

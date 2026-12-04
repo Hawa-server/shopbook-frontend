@@ -215,13 +215,29 @@ describe('pull pages and the cursor', () => {
   it('an unknown row type stops the pull WITHOUT moving the cursor, but pushing still happens', async () => {
     const server = fakeServer();
     const { businessId, db } = await freshBusiness();
-    server.rows.push({ type: 'expense', serverSeq: ++server.seq, data: { id: 'x1' } }); // a type from a later task (FE10)
+    server.rows.push({ type: 'futureThing', serverSeq: ++server.seq, data: { id: 'x1' } }); // a type this app doesn't know yet
     await changeSettings(db, { receiptNote: 'still sent' });
     const outcome = await syncBusiness(businessId, { request: server.request });
-    expect(outcome).toMatchObject({ kind: 'updateApp', type: 'expense', sent: 1 });
+    expect(outcome).toMatchObject({ kind: 'updateApp', type: 'futureThing', sent: 1 });
     expect(await db.outbox.count()).toBe(0);
     expect((await getMeta(db, 'cursor')) ?? 0).toBe(0);
     expect(await db.settings.get('business')).toMatchObject({ receiptNote: 'still sent' }); // from the push result
+  });
+
+  it('stores expense categories, expenses and day closes (FE10; day closes are shown from FE11)', async () => {
+    const server = fakeServer();
+    const { businessId, db } = await freshBusiness();
+    server.rows.push(
+      { type: 'expenseCategory', serverSeq: ++server.seq, data: { id: 'c1', name: 'Porters', isActive: true, version: 1 } },
+      { type: 'expense', serverSeq: ++server.seq, data: { id: 'e1', categoryId: 'c1', amountMinor: 2000, method: 'cash', businessDate: '2026-11-30', correctsExpenseId: null } },
+      { type: 'dayClose', serverSeq: ++server.seq, data: { id: 'd1', businessDate: '2026-11-30', closeNumber: 1, lines: [] } },
+    );
+    const outcome = await syncBusiness(businessId, { request: server.request });
+    expect(outcome.kind).not.toBe('updateApp');
+    expect(await db.expenseCategories.get('c1')).toMatchObject({ name: 'Porters' });
+    expect(await db.expenses.get('e1')).toMatchObject({ amountMinor: 2000 });
+    expect(await db.dayCloses.get('d1')).toMatchObject({ closeNumber: 1 });
+    expect(await getMeta(db, 'cursor')).toBe(server.seq);
   });
 
   it('a failure on page 2 keeps page 1 and its cursor, and fetches page 2 again next time', async () => {
@@ -340,5 +356,17 @@ describe('debt rows (FE8, Dexie version 5)', () => {
     expect(await db.openingDebts.get('o1')).toMatchObject({ owedSince: '2026-10-11' });
     expect(await db.reminders.get('m1')).toMatchObject({ channel: 'whatsapp' });
     expect(await getMeta(db, 'cursor')).toBe(4);
+  });
+});
+
+describe('correction rows (FE9, Dexie version 6)', () => {
+  it('stores a correction row instead of stopping the pull, findable by its original sale', async () => {
+    const { db } = await freshBusiness();
+    await applyPage(db, {
+      rows: [{ type: 'correction', serverSeq: 1, data: { id: 'k1', receiptNumber: 'K7M-0051', type: 'return', originalSaleId: 's1', items: [{ id: 'i1', direction: 'in', originalSaleItemId: 'l1', quantityUnits: 1 }] } }],
+      nextCursor: 1,
+    });
+    expect(await db.corrections.where('originalSaleId').equals('s1').count()).toBe(1);
+    expect(await getMeta(db, 'cursor')).toBe(1);
   });
 });

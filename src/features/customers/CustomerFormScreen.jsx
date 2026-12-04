@@ -74,7 +74,10 @@ export default function CustomerFormScreen() {
     }
     setErrors(found);
     if (Object.keys(found).length) return;
-    const other = samePhone(data.customers, e164, existing?.id);
+    // Warn about a shared number only when it's new: adding a customer, or changing their number (an edit
+    // of something else must not ask again about a number that was already accepted).
+    const numberChanged = !existing || (e164 ?? null) !== (existing.phone ?? (existing.typedPhone ? typedToE164(existing.typedPhone, country) : null));
+    const other = numberChanged ? samePhone(data.customers, e164, existing?.id) : null;
     if (other && !anyway) return setDuplicate(other);
 
     const fields = { name, phone: shown.phone.trim() || null, language: shown.language };

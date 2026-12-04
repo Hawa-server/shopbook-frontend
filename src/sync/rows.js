@@ -37,11 +37,22 @@ const STORE = {
   debtWriteOff: (db, data) => db.debtWriteOffs.put(data),
   openingDebt: (db, data) => db.openingDebts.put(data),
   reminder: (db, data) => db.reminders.put(data),
+  // A return or exchange (BE10), with its items inside; never changed, so it only ever replaces this phone's
+  // own unsent copy (same id). Associates receive the ones they recorded or that correct their own sales.
+  correction: (db, data) => db.corrections.put(data),
+  // Expenses (BE11): categories are editable (the server's latest version replaces the local copy); expenses
+  // are permanent (a row only ever replaces this phone's own unsent copy). Associates receive only their own
+  // expenses, never a reversal.
+  expenseCategory: (db, data) => db.expenseCategories.put(data),
+  expense: (db, data) => db.expenses.put(data),
+  // A day close (BE12; owner and managers): stored from FE10 so a close never stops this phone pulling;
+  // shown from FE11.
+  dayClose: (db, data) => db.dayCloses.put(data),
 };
 
 // The tables any pulled row may write to (the pull transaction must include them all), and the stock levels
 // recalculated in that same transaction.
-export const PULL_TABLES = ['settings', 'locations', 'memberships', 'teamMembers', 'devices', 'products', 'sizes', 'stockMovements', 'stockCounts', 'stockLevels', 'sales', 'customers', 'repayments', 'debtWriteOffs', 'openingDebts', 'reminders', 'meta'];
+export const PULL_TABLES = ['settings', 'locations', 'memberships', 'teamMembers', 'devices', 'products', 'sizes', 'stockMovements', 'stockCounts', 'stockLevels', 'sales', 'customers', 'repayments', 'debtWriteOffs', 'openingDebts', 'reminders', 'corrections', 'expenseCategories', 'expenses', 'dayCloses', 'meta'];
 
 // Throws UnknownRowTypeError if any row in the page has a type this app can't store.
 export function checkRowTypes(rows) {

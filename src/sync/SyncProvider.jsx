@@ -30,13 +30,22 @@ export function SyncProvider({ children }) {
     [businessId],
   );
 
+  // The open business as last shown, in a ref: reading it must not restart the scheduler when it changes.
+  const shown = useRef(openBusiness);
+  shown.current = openBusiness;
+
   // Reacts to how a sync ended.
   const handleOutcome = useCallback(
     async (result) => {
       setOutcome(result);
       if (result.kind === 'signIn') markSessionEnded(true);
       // The wipe already saved its notice (db/wipe.js); refresh who the person is and which businesses remain.
-      if (result.kind === 'wiped') refreshMe();
+      if (result.kind === 'wiped') return refreshMe();
+      // The owner renamed the shop: headers take its name from `me`, so ask for it again (AC45).
+      const business = shown.current;
+      if (!business) return;
+      const settings = await getBusinessDb(business.id).settings.get('business');
+      if (settings?.businessName && settings.businessName !== business.name) refreshMe();
     },
     [markSessionEnded, refreshMe],
   );

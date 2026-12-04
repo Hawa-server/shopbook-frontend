@@ -18,13 +18,15 @@ export function unsentChangeFor(customerId, outboxOps, originals = {}) {
     else if (op.type === 'repayment.create') change += p.correctsRepaymentId ? amountOf(originals.repayments, p.correctsRepaymentId) : -(p.amountMinor ?? 0);
     else if (op.type === 'openingDebt.create') change += p.correctsOpeningDebtId ? -amountOf(originals.openingDebts, p.correctsOpeningDebtId) : (p.amountMinor ?? 0);
     else if (op.type === 'debtWriteOff.create') change += p.correctsDebtWriteOffId ? amountOf(originals.debtWriteOffs, p.correctsDebtWriteOffId) : -(p.amountMinor ?? 0);
+    // A return or exchange: its debt part and kept credit lower the balance; an exchange's credit part raises it.
+    else if (op.type === 'correction.create') change += (p.extraCreditMinor ?? 0) - (p.debtReducedMinor ?? 0) - (p.keptAsCreditMinor ?? 0);
   }
   return change;
 }
 
 // Whether this phone has unsent records for a customer (then the balance shows "Updating…").
 export const hasUnsentFor = (customerId, outboxOps) =>
-  outboxOps.some((op) => ['sale.create', 'repayment.create', 'openingDebt.create', 'debtWriteOff.create'].includes(op.type) && op.payload?.customerId === customerId);
+  outboxOps.some((op) => ['sale.create', 'repayment.create', 'openingDebt.create', 'debtWriteOff.create', 'correction.create'].includes(op.type) && op.payload?.customerId === customerId);
 
 // A repayment against what the phone shows owed (AC11–AC13, as changed by the owner on 25 Nov 2026): it is
 // NEVER blocked. When it's more than the phone shows owed, the confirmation warns, and the extra becomes

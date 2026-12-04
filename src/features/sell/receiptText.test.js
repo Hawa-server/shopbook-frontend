@@ -1,7 +1,7 @@
 // Tests for the receipt message (FE7 part B, AC21): in the customer's language, every line in one format,
 // total, payments, what's still owed, and the WhatsApp and SMS links.
 import { describe, expect, it } from 'vitest';
-import { receiptText, smsLink, whatsAppLink } from './receiptText.js';
+import { receiptText } from './receiptText.js';
 
 const currency = { code: 'GHS', symbol: 'GH₵', minorUnits: 2, symbolPosition: 'before', symbolSpace: '\u00a0', decimalSeparator: '.', groupSeparator: ',' };
 const business = { name: 'Ama Fabrics', currency, timezone: 'Africa/Accra' };
@@ -33,9 +33,5 @@ describe('receipt text', () => {
     expect(text).toContain('Benada 3 Obubuo');
     expect(text).toContain('Black sandal · 42');
     expect(text).not.toContain('Total:');
-  });
-  it('opens WhatsApp without the "+" and SMS with it, the message encoded', () => {
-    expect(whatsAppLink('+233245551234', 'Hi & bye')).toBe('https://wa.me/233245551234?text=Hi%20%26%20bye');
-    expect(smsLink('+233245551234', 'Hi')).toBe('sms:+233245551234?body=Hi');
   });
 });

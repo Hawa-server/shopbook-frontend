@@ -36,9 +36,10 @@ export function useSellData(businessId) {
   return { catalog, ...extra };
 }
 
-// One sale, live (for the Sale saved screen).
+// One sale, live (for the Sale saved screen). Without an id yet (a correction's page while the correction
+// is still loading) it's null rather than asking Dexie for `undefined`, which throws.
 export function useSale(businessId, saleId) {
-  return useLiveQuery(async () => (businessId ? (await getBusinessDb(businessId).sales.get(saleId)) ?? null : null), [businessId, saleId]);
+  return useLiveQuery(async () => (businessId && saleId ? (await getBusinessDb(businessId).sales.get(saleId)) ?? null : null), [businessId, saleId]);
 }
 
 // The sales of one business day (in the shop's time zone), newest first, for the sales list (AC24). This

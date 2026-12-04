@@ -51,3 +51,65 @@ export async function saveRepayment(businessId, { customerId, amountMinor, metho
   });
   return { repaymentId, receiptNumber };
 }
+
+// A debt brought forward from the notebook (owner and manager, AC27, Decision 4-8): an amount, the business
+// date it started (`owedSince`, may be in the past, never the future) and an optional note; or, with
+// `corrects`, the full reversal of a wrong one (AC29). `newCustomer` ({ customerId, fields }): a customer
+// added in the same step (the notebook screen): saved just BEFORE the debt, in the same transaction.
+// Not a sale: it never counts in a day's sales or profit. No receipt number.
+export async function saveOpeningDebt(businessId, { customerId, amountMinor, owedSince, note, corrects = null, reason = null, newCustomer = null, userId }) {
+  const db = getBusinessDb(businessId);
+  const openingDebtId = crypto.randomUUID();
+  const recordedAt = new Date().toISOString();
+  const payload = corrects
+    ? { openingDebtId, customerId: corrects.customerId, correctsOpeningDebtId: corrects.id, correctionReason: reason, recordedAt }
+    : { openingDebtId, customerId, amountMinor, owedSince, recordedAt };
+  if (!corrects && note) payload.note = note;
+  const ops = [];
+  if (newCustomer) ops.push({ type: 'customer.upsert', payload: { customerId: newCustomer.customerId, baseVersion: null, fields: newCustomer.fields } });
+  ops.push({ type: 'openingDebt.create', payload, ref: { table: 'openingDebts', id: openingDebtId } });
+  await saveWithOperations(db, ops, {
+    tables: ['openingDebts'],
+    write: () => db.openingDebts.add({
+      id: openingDebtId, customerId: payload.customerId, amountMinor: corrects ? corrects.amountMinor : amountMinor,
+      owedSince: corrects ? corrects.owedSince : owedSince, note: corrects ? null : note || null,
+      correctsOpeningDebtId: corrects?.id ?? null, correctionReason: reason, recordedBy: userId, recordedAt, receivedAt: null, syncState: SYNC_STATE.PENDING,
+    }),
+  });
+  return openingDebtId;
+}
+
+// A write-off (OWNER only, AC22, Decision 4-1): an amount (at most what's owed), a reason (moved, died,
+// disputed, other: other needs a note); or, with `corrects`, the full reversal of a wrong one (AC23b).
+export async function saveWriteOff(businessId, { customerId, amountMinor, reason, note, corrects = null, correctionReason = null, userId }) {
+  const db = getBusinessDb(businessId);
+  const writeOffId = crypto.randomUUID();
+  const recordedAt = new Date().toISOString();
+  const payload = corrects
+    ? { writeOffId, customerId: corrects.customerId, correctsDebtWriteOffId: corrects.id, correctionReason, recordedAt }
+    : { writeOffId, customerId, amountMinor, reason, recordedAt };
+  if (!corrects && note) payload.note = note;
+  await saveWithOperations(db, [{ type: 'debtWriteOff.create', payload, ref: { table: 'debtWriteOffs', id: writeOffId } }], {
+    tables: ['debtWriteOffs'],
+    write: () => db.debtWriteOffs.add({
+      id: writeOffId, customerId: payload.customerId, amountMinor: corrects ? corrects.amountMinor : amountMinor,
+      reason: corrects ? corrects.reason : reason, note: corrects ? corrects.note : note || null,
+      correctsDebtWriteOffId: corrects?.id ?? null, correctionReason, recordedBy: userId, recordedAt, receivedAt: null, syncState: SYNC_STATE.PENDING,
+    }),
+  });
+  return writeOffId;
+}
+
+// "Send was tapped" on a reminder (owner and manager, Epic 5 AC4): recorded at once on this phone (so the
+// customer leaves Remind today straight away, offline too) and sent with the next sync. It only means Send
+// was tapped: the app can't know if WhatsApp or SMS delivered it. Never changes a balance.
+export async function recordReminder(businessId, { customerId, channel, userId }) {
+  const db = getBusinessDb(businessId);
+  const reminderId = crypto.randomUUID();
+  const recordedAt = new Date().toISOString();
+  await saveWithOperations(db, [{ type: 'reminder.record', payload: { reminderId, customerId, channel, recordedAt }, ref: { table: 'reminders', id: reminderId } }], {
+    tables: ['reminders'],
+    write: () => db.reminders.add({ id: reminderId, customerId, channel, flags: null, recordedBy: userId, recordedAt, receivedAt: null, syncState: SYNC_STATE.PENDING }),
+  });
+  return reminderId;
+}
