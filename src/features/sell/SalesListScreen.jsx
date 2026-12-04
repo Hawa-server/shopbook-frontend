@@ -2,6 +2,9 @@
 // credit"), the customer, who recorded it, and "Not sent yet" until sent. Earlier days with the arrows.
 // The phone only holds what the server sent it plus its own unsent sales, so a sales associate sees only
 // their own sales. Tapping one opens its details.
+// FE9: "Find a receipt" opens a sale by its receipt number (to return or exchange from it, AC26). A sales
+// associate's phone only ever has their own sales, so a number it doesn't have says "Ask the manager"
+// (owner's decision, 30 Nov 2026); for the owner and managers it says the number isn't on this phone.
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useT } from '../../i18n/t.js';
@@ -14,6 +17,9 @@ import { SYNC_STATE } from '../../sync/records.js';
 import { useTeamNames } from '../stock/stockData.js';
 import { whoMade } from '../stock/stockLists.js';
 import { useDaySales, useSellData } from './sellData.js';
+import { findSaleByReceipt } from '../corrections/correctionData.js';
+import Field from '../../components/Field.jsx';
+import Banner from '../../components/Banner.jsx';
 import { paymentName } from './receiptWords.js';
 import Screen from '../../components/Screen.jsx';
 import Button from '../../components/Button.jsx';
@@ -28,6 +34,8 @@ export default function SalesListScreen() {
   const tz = openBusiness?.timezone;
   const today = businessDay(new Date(), tz);
   const [day, setDay] = useState(today);
+  const [receipt, setReceipt] = useState('');
+  const [findMessage, setFindMessage] = useState(null);
   const sales = useDaySales(openBusiness?.id, day, tz);
   const data = useSellData(openBusiness?.id);
   const team = useTeamNames(openBusiness?.id);
@@ -40,6 +48,19 @@ export default function SalesListScreen() {
 
   return (
     <Screen title={t('sales.title')} subtitle={dayLabel} back>
+      <form
+        className="flex items-end gap-2"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const found = await findSaleByReceipt(openBusiness.id, receipt);
+          if (found) return navigate(`/sell/sales/${found.id}`);
+          setFindMessage(openBusiness.role === 'associate' ? t('ret.askManager') : t('ret.notFound', { receipt: receipt.trim().toUpperCase() }));
+        }}
+      >
+        <Field className="flex-1" label={t('ret.findReceipt')} value={receipt} onChange={(e) => { setReceipt(e.target.value); setFindMessage(null); }} autoComplete="off" autoCapitalize="characters" />
+        <Button type="submit" variant="secondary" disabled={!receipt.trim()}>{t('ret.find')}</Button>
+      </form>
+      {findMessage && <Banner tone="info">{findMessage}</Banner>}
       <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
         <Button variant="secondary" size="sm" onClick={() => setDay(shiftDay(day, -1))} aria-label={t('sales.dayBefore')}>
           <Icon name="back" />

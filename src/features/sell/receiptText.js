@@ -32,8 +32,3 @@ export function receiptText(sale, { language, business, settings, paymentName })
   if (settings.receiptNote) lines.push('', settings.receiptNote);
   return lines.join('\n');
 }
-
-// The links that open WhatsApp or the SMS app with the message ready (app plan "Customer messages"). The
-// number is international (E.164) without the "+" for WhatsApp; the person taps Send in that app.
-export const whatsAppLink = (e164, text) => `https://wa.me/${e164.replace(/^\+/, '')}?text=${encodeURIComponent(text)}`;
-export const smsLink = (e164, text) => `sms:${e164}?body=${encodeURIComponent(text)}`;

@@ -1,9 +1,9 @@
 // The More screen: My account (FE2), for the owner Team and Phones (FE4), the phone's language, and App and
 // server (FE1).
-// Later tasks add Help, Business settings and the rest here. Details of the FE1 parts:
+// FE13: Business settings (everyone; staff read-only), Download my records (owner), Help. The FE1 parts:
 // - Language: the phone's language (every language in i18n/languages.js); every word changes at once.
 // - App and server: this app's version and whether the server answers /api/health (the FE1 check that
-//   the live address reaches the server through /api). Later tasks add Help, settings and the rest here.
+//   the live address reaches the server through /api).
 
 import { useT } from '../../i18n/t.js';
 import { useHealth } from '../../api/health.js';
@@ -27,7 +27,10 @@ export default function MoreScreen() {
       <AccountRow />
       {isOwner && <MoreRow icon="people" label={t('team.title')} to="/more/team" />}
       {isOwner && <MoreRow icon="lock" label={t('phones.title')} to="/more/phones" />}
+      {openBusiness && <MoreRow icon="bag" label={t('settings.title')} to="/more/business" />}
+      {isOwner && <MoreRow icon="box" label={t('records.title')} to="/more/records" />}
       <MoreRow icon="sync" label={t('syncStatus.title')} to="/more/sync" />
+      <MoreRow icon="info" label={t('help.title')} to="/more/help" />
       {__SYNC_TEST_SCREEN__ && <MoreRow icon="info" label="Dev: sync test" to="/dev/sync" />}
       <LanguageCard />
       <AboutCard />

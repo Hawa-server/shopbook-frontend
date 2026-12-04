@@ -311,7 +311,8 @@ This matches the server plan's **Who sees what** table, which is the one the ser
 | Refunds to check (`refundCheck`), counts to check (`countCheck`) | ✅ | ✅ | ❌ |
 | Reverse a repayment or a debt brought forward | ✅ | ✅ | ❌ |
 | Write off a debt, reverse a write-off | ✅ | ❌ (sees write-offs in a customer's history) | ❌ |
-| Expenses | ✅ | ✅ | ❌ |
+| Record expenses (owner's decision, 30 Nov 2026; api.md `expense.create`) | ✅ | ✅ | ✅ (sees only their own) |
+| Reverse an expense, rename or hide an expense category | ✅ | ✅ | ❌ ("Ask the manager") |
 | Team and phones, reset a staff password | ✅ | ❌ | ❌ |
 | Add debts brought forward from the notebook | ✅ | ✅ | ❌ |
 | Download records, close the business, reset the practice shop | ✅ | ❌ | ❌ |
@@ -449,7 +450,7 @@ Each sale line names the price version it used (`productVersion` and `sizeVersio
 
 ### FE8 — Customers and debts (Epics 4 and 5)
 
-Customers screen with search (name or phone) and the duplicate-phone warning; add customer (everyone), edit and hide (owner and manager); credit limits (owner) and the default limit setting; balances with "Updating…"; record a repayment (confirmation, never above the known balance, "Pays everything") and correct one (owner and manager); "Who owes" (owner and manager: most owed or owed longest, total, "Over limit", "30+ days"); customer history by role; write off a debt (owner); "In credit" customers; send statement, send repayment receipt, "Remind today" list.
+Customers screen with search (name or phone) and the duplicate-phone warning; add customer (everyone), edit and hide (owner and manager); credit limits (owner) and the default limit setting; balances with "Updating…"; record a repayment (confirmation; more than the known balance warns "This phone shows Ama owes GH₵ 120.00. Record GH₵ 150.00 anyway?" and saves on confirm, never blocked, "Pays everything") and correct one (owner and manager); "Who owes" (owner and manager: most owed or owed longest, total, "Over limit", "30+ days"); customer history by role; write off a debt (owner); "In credit" customers; send statement, send repayment receipt, "Remind today" list.
 
 Associates (Decision F-17) can record repayments and send balances and repayment receipts, but don't see full statements or the "Remind today" list.
 

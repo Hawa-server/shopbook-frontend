@@ -89,6 +89,33 @@ export const BUSINESS_SCHEMA_V5 = {
   reminders: 'id, customerId',
 };
 
+// Version 6 (FE9): returns and exchanges (api.md `correction` pull rows, BE10). The server's row names the
+// original sale `originalSaleId` (version 1 indexed a `saleId` it never has), so the corrections table is
+// re-declared with that index, to find a sale's corrections quickly. The table held nothing before FE9, so
+// no .upgrade() is needed; the outbox and "Needs attention" are untouched.
+export const BUSINESS_SCHEMA_V6 = {
+  corrections: 'id, originalSaleId, receiptNumber',
+};
+
+// Version 7 (FE10): expenses (api.md `expense` pull rows, BE11) gain an index on `correctsExpenseId`, to find
+// an expense's reversal quickly ("Reversed" beside the original). The expense, category and day-close tables
+// themselves have existed since version 1 and held nothing before FE10, so no .upgrade() is needed; the
+// outbox and "Needs attention" are untouched. (Day closes, BE12, are stored from now on and shown in FE11.)
+export const BUSINESS_SCHEMA_V7 = {
+  expenses: 'id, businessDate, categoryId, correctsExpenseId',
+};
+
+// Version 8 (FE11): Today works out a day from the rows the phone holds (api.md "The day rule"), so the
+// permanent records it reads by date get a `recordedAt` index, to find one day's records quickly once there
+// are months of them. Only indexes are added (Dexie builds them from the rows already there): no .upgrade(),
+// no data changes; the outbox and "Needs attention" are untouched. Each table is re-declared in full.
+export const BUSINESS_SCHEMA_V8 = {
+  corrections: 'id, originalSaleId, receiptNumber, recordedAt',
+  repayments: 'id, customerId, businessDate, recordedAt',
+  openingDebts: 'id, customerId, recordedAt',
+  debtWriteOffs: 'id, customerId, recordedAt',
+};
+
 // Creates (does not open) the Dexie database for one business with every version declared.
 export function createBusinessDb(businessId) {
   const db = new Dexie(businessDbName(businessId));
@@ -97,6 +124,9 @@ export function createBusinessDb(businessId) {
   db.version(3).stores(BUSINESS_SCHEMA_V3);
   db.version(4).stores(BUSINESS_SCHEMA_V4);
   db.version(5).stores(BUSINESS_SCHEMA_V5);
+  db.version(6).stores(BUSINESS_SCHEMA_V6);
+  db.version(7).stores(BUSINESS_SCHEMA_V7);
+  db.version(8).stores(BUSINESS_SCHEMA_V8);
   return db;
 }
 

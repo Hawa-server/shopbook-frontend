@@ -20,12 +20,19 @@ import ReviewSaleScreen from './features/sell/ReviewSaleScreen.jsx';
 import SaleSavedScreen from './features/sell/SaleSavedScreen.jsx';
 import SalesListScreen from './features/sell/SalesListScreen.jsx';
 import SaleDetailsScreen from './features/sell/SaleDetailsScreen.jsx';
+import CorrectionScreen from './features/corrections/CorrectionScreen.jsx';
+import CorrectionSavedScreen from './features/corrections/CorrectionSavedScreen.jsx';
 import { SellCartProvider } from './features/sell/SellCart.jsx';
 import CustomersScreen from './features/customers/CustomersScreen.jsx';
 import CustomerScreen from './features/customers/CustomerScreen.jsx';
 import CustomerFormScreen from './features/customers/CustomerFormScreen.jsx';
 import RepaymentScreen from './features/customers/RepaymentScreen.jsx';
 import RepaymentSavedScreen from './features/customers/RepaymentSavedScreen.jsx';
+import WhoOwesScreen from './features/customers/WhoOwesScreen.jsx';
+import RemindTodayScreen from './features/customers/RemindTodayScreen.jsx';
+import OwedBeforeScreen from './features/customers/OwedBeforeScreen.jsx';
+import WriteOffScreen from './features/customers/WriteOffScreen.jsx';
+import CustomerHistoryScreen from './features/customers/CustomerHistoryScreen.jsx';
 import ProductListScreen from './features/products/ProductListScreen.jsx';
 import ProductScreen from './features/products/ProductScreen.jsx';
 import ProductFormScreen from './features/products/ProductFormScreen.jsx';
@@ -41,7 +48,15 @@ import TeamScreen from './features/team/TeamScreen.jsx';
 import AddStaffScreen from './features/team/AddStaffScreen.jsx';
 import PhonesScreen from './features/team/PhonesScreen.jsx';
 import TodayScreen from './features/today/TodayScreen.jsx';
+import TodayExpensesScreen from './features/today/TodayExpensesScreen.jsx';
+import TodayListScreen from './features/today/TodayListScreen.jsx';
+import CloseDayScreen from './features/today/CloseDayScreen.jsx';
+import AddExpenseScreen from './features/expenses/AddExpenseScreen.jsx';
+import ExpenseCategoriesScreen from './features/expenses/ExpenseCategoriesScreen.jsx';
 import MoreScreen from './features/settings/MoreScreen.jsx';
+import BusinessSettingsScreen from './features/settings/BusinessSettingsScreen.jsx';
+import DownloadRecordsScreen from './features/records/DownloadRecordsScreen.jsx';
+import HelpScreen from './features/help/HelpScreen.jsx';
 import MyAccountScreen from './features/settings/MyAccountScreen.jsx';
 import ChangeAccountScreen from './features/settings/ChangeAccountScreen.jsx';
 import WelcomeScreen from './features/onboarding/WelcomeScreen.jsx';
@@ -86,6 +101,13 @@ const STEP_SCREENS = {
   [STEP.PIN]: PinLockScreen,
   [STEP.PIN_LOCKED_OUT]: PinLockScreen,
 };
+
+// The owner only, sending anyone else to `to` (write-offs, Epic 4 AC23).
+function OwnerOnlyTo({ children, to }) {
+  const { openBusiness } = useAuth();
+  if (openBusiness?.role !== 'owner') return <Navigate to={to} replace />;
+  return children;
+}
 
 // Screens only the owner uses (team and phones, Epic 0 AC7–AC11). Anyone else who opens one by its address
 // goes back to More; the server refuses their team and phone requests anyway (403 FORBIDDEN).
@@ -162,6 +184,7 @@ export default function App() {
     <Routes>
       <Route path="/sign-in" element={<SignInScreen />} />
       <Route path="/forgot-password" element={<ForgotPasswordScreen />} />
+      <Route path="/more/business" element={<BusinessSettingsScreen />} />
       <Route path="/more/account/password" element={<ChangeAccountScreen key="password" what="password" />} />
       <Route path="/more/account/phone" element={<ChangeAccountScreen key="phone" what="phone" />} />
       <Route path="/more/account/email" element={<ChangeAccountScreen key="email" what="email" />} />
@@ -169,9 +192,16 @@ export default function App() {
       <Route path="/stock/new" element={<ProductFormScreen key="new" />} />
       <Route path="/stock/:productId/edit" element={<ProductFormScreen key="edit" />} />
       <Route path="/sell/review" element={<ReviewSaleScreen />} />
+      <Route path="/sell/sales/:saleId/return" element={<CorrectionScreen kind="return" />} />
+      <Route path="/sell/sales/:saleId/exchange" element={<CorrectionScreen kind="exchange" />} />
+      <Route path="/today/expenses/new" element={<AddExpenseScreen />} />
+      <Route path="/today/:date/close" element={<OwnerOrManager to="/today"><CloseDayScreen /></OwnerOrManager>} />
       <Route path="/customers/new" element={<CustomerFormScreen key="new" />} />
       <Route path="/customers/:customerId/edit" element={<OwnerOrManager to="/customers"><CustomerFormScreen key="edit" /></OwnerOrManager>} />
       <Route path="/customers/:customerId/repay" element={<RepaymentScreen />} />
+      <Route path="/customers/notebook" element={<OwnerOrManager to="/customers"><OwedBeforeScreen key="notebook" /></OwnerOrManager>} />
+      <Route path="/customers/:customerId/owed-before" element={<OwnerOrManager to="/customers"><OwedBeforeScreen key="one" /></OwnerOrManager>} />
+      <Route path="/customers/:customerId/write-off" element={<OwnerOnlyTo to="/customers"><WriteOffScreen /></OwnerOnlyTo>} />
       <Route path="/more/team/add" element={<OwnerOnly><AddStaffScreen /></OwnerOnly>} />
       <Route path="/stock/:productId/in" element={<OwnerOrManager><StockInScreen /></OwnerOrManager>} />
       <Route path="/stock/:productId/out" element={<OwnerOrManager><TakeOutScreen /></OwnerOrManager>} />
@@ -191,8 +221,12 @@ export default function App() {
         <Route path="/sell/saved/:saleId" element={<SaleSavedScreen />} />
         <Route path="/sell/sales" element={<SalesListScreen />} />
         <Route path="/sell/sales/:saleId" element={<SaleDetailsScreen />} />
+        <Route path="/sell/corrections/:correctionId" element={<CorrectionSavedScreen />} />
         <Route path="/customers" element={<CustomersScreen />} />
+        <Route path="/customers/owing" element={<OwnerOrManager to="/customers"><WhoOwesScreen /></OwnerOrManager>} />
+        <Route path="/customers/remind" element={<OwnerOrManager to="/customers"><RemindTodayScreen /></OwnerOrManager>} />
         <Route path="/customers/:customerId" element={<CustomerScreen />} />
+        <Route path="/customers/:customerId/history" element={<CustomerHistoryScreen />} />
         <Route path="/customers/:customerId/repayments/:repaymentId" element={<RepaymentSavedScreen />} />
         <Route path="/stock" element={<ProductListScreen />} />
         <Route path="/stock/cost-needed" element={<CostNeededScreen />} />
@@ -202,11 +236,20 @@ export default function App() {
         <Route path="/stock/:productId" element={<ProductScreen />} />
         <Route path="/stock/:productId/history" element={<ProductHistoryScreen />} />
         <Route path="/today" element={<TodayScreen />} />
+        <Route path="/today/expenses/categories" element={<OwnerOrManager to="/today"><ExpenseCategoriesScreen /></OwnerOrManager>} />
+        <Route path="/today/:date/expenses" element={<TodayExpensesScreen />} />
+        <Route path="/today/:date/people" element={<OwnerOrManager to="/today"><TodayListScreen kind="people" /></OwnerOrManager>} />
+        <Route path="/today/:date/prices" element={<OwnerOrManager to="/today"><TodayListScreen kind="prices" /></OwnerOrManager>} />
+        <Route path="/today/:date/stock" element={<OwnerOrManager to="/today"><TodayListScreen kind="stock" /></OwnerOrManager>} />
+        <Route path="/today/:date/checks" element={<OwnerOrManager to="/today"><TodayListScreen kind="checks" /></OwnerOrManager>} />
+        <Route path="/today/:date/closes" element={<OwnerOrManager to="/today"><TodayListScreen kind="closes" /></OwnerOrManager>} />
         <Route path="/more" element={<MoreScreen />} />
         <Route path="/more/account" element={<MyAccountScreen />} />
         <Route path="/more/team" element={<OwnerOnly><TeamScreen /></OwnerOnly>} />
         <Route path="/more/phones" element={<OwnerOnly><PhonesScreen /></OwnerOnly>} />
         <Route path="/more/sync" element={<SyncStatusScreen />} />
+        <Route path="/more/records" element={<OwnerOnly><DownloadRecordsScreen /></OwnerOnly>} />
+        <Route path="/more/help" element={<HelpScreen />} />
         <Route path="*" element={<Navigate to="/sell" replace />} />
       </Route>
     </Routes>
